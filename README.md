@@ -35,6 +35,17 @@ open MGLiveLite.xcodeproj
 
 > Bundle ID：`com.mglive.lite`；显示名：`MG爱车`；最低系统：iOS 16.0；仅 iPhone 竖屏。
 
+### 云编译（GitHub Actions）
+
+推送到 `main` 或在 Actions 页手动运行 **Cloud Build iOS**，在 macOS 15 + Xcode 16.4 上自动完成：XcodeGen 生成工程 → iOS Simulator Release 编译 → iOS Device 无签名编译 → 打包 → 上传产物并更新预发布 `ci-latest`。
+
+| 产物 | 说明 |
+|---|---|
+| [MGLiveLite-unsigned.ipa](https://github.com/563617356/morelive/releases/download/ci-latest/MGLiveLite-unsigned.ipa) | 真机无签名包（约 1.4 MB），需自签后安装 |
+| [MGLiveLite-simulator.zip](https://github.com/563617356/morelive/releases/download/ci-latest/MGLiveLite-simulator.zip) | 模拟器 `.app`（约 1.8 MB），解压后 `xcrun simctl install booted MGLiveLite.app` |
+
+Release 页：<https://github.com/563617356/morelive/releases/tag/ci-latest>；每次运行的 workflow 产物在 Actions 运行记录的 Artifacts 中保留 30 天。
+
 ---
 
 ## 3. 目录结构
