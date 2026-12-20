@@ -1,0 +1,19 @@
+# Xcode / build outputs
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Preview screenshots (generated locally)
+preview/shot.png

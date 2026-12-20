@@ -1,0 +1,125 @@
+name: Cloud Build iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloud-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (unsigned IPA + Simulator)
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | head -20
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator (compile check)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MGLiveLite.xcodeproj \
+            -scheme MGLiveLite \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee sim-build.log | tail -40
+
+      - name: Package Simulator app
+        run: |
+          mkdir -p dist
+          cd build/Build/Products/Release-iphonesimulator
+          zip -qry "$GITHUB_WORKSPACE/dist/MGLiveLite-simulator.zip" MGLiveLite.app
+          ls -lh "$GITHUB_WORKSPACE/dist/MGLiveLite-simulator.zip"
+
+      - name: Build for iOS Device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MGLiveLite.xcodeproj \
+            -scheme MGLiveLite \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build | tee device-build.log | tail -40
+
+      - name: Package unsigned IPA
+        run: |
+          APP="build-device/Build/Products/Release-iphoneos/MGLiveLite.app"
+          test -d "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry "dist/MGLiveLite-unsigned.ipa" Payload
+          rm -rf Payload
+          ls -lh dist/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MGLiveLite-build-${{ github.run_number }}
+          path: |
+            dist/MGLiveLite-unsigned.ipa
+            dist/MGLiveLite-simulator.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ github.run_number }}
+          path: |
+            sim-build.log
+            device-build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish rolling prerelease (unsigned IPA)
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-latest
+          name: "CI Latest (unsigned IPA)"
+          prerelease: true
+          body: |
+            Automatic cloud build from `${{ github.sha }}` by GitHub Actions.
+
+            - `MGLiveLite-unsigned.ipa` — unsigned device build (re-sign with your own certificate / Sideloadly / TrollStore / etc.)
+            - `MGLiveLite-simulator.zip` — iOS Simulator app bundle
+          files: |
+            dist/MGLiveLite-unsigned.ipa
+            dist/MGLiveLite-simulator.zip
+          overwrite_files: true

@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MG 爱车 · UI 预览（SwiftUI 工程配套）</title>
+<style>
+@font-face { font-family: 'MiSans'; src: url('../MGLiveLite/Resources/Fonts/MiSans-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'MiSans'; src: url('../MGLiveLite/Resources/Fonts/MiSans-Demibold.ttf'); font-weight: 600; }
+@font-face { font-family: 'MiSans'; src: url('../MGLiveLite/Resources/Fonts/MiSans-Bold.ttf'); font-weight: 700; }
+@font-face { font-family: 'Saira'; src: url('../MGLiveLite/Resources/Fonts/Saira-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'Saira'; src: url('../MGLiveLite/Resources/Fonts/Saira-Medium.ttf'); font-weight: 500; }
+@font-face { font-family: 'Saira'; src: url('../MGLiveLite/Resources/Fonts/Saira-Bold.ttf'); font-weight: 700; }
+
+:root {
+  --accent: #F94239; --accent-soft: #FFECE9;
+  --bg: #F4F5F7; --ink: #12151A; --ink2: #5E6572; --ter: #9AA1AD; --line: #EFF1F4;
+  --green: #22C06B; --green-soft: #E6F8EE;
+  --amber: #FF9F0A; --amber-soft: #FFF3E0;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'MiSans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--ink);
+  background: radial-gradient(1200px 700px at 15% -10%, #f7d9d6 0%, transparent 55%), radial-gradient(1000px 700px at 100% 0%, #dfe3ee 0%, transparent 50%), #E9EBEF;
+  min-height: 100vh; padding: 44px 32px 60px;
+  -webkit-font-smoothing: antialiased;
+}
+.page-head { max-width: 1300px; margin: 0 auto 30px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.page-head h1 { font-size: 26px; font-weight: 700; letter-spacing: .2px; }
+.page-head h1 span { color: var(--accent); }
+.page-head p { font-size: 13px; color: var(--ink2); margin-top: 6px; max-width: 760px; line-height: 1.7; }
+.legend { display: flex; gap: 8px; flex-wrap: wrap; }
+.legend i { font-style: normal; font-size: 11px; font-weight: 600; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.75); border: 1px solid rgba(18,21,26,.06); color: var(--ink2); }
+.stage { display: flex; gap: 34px; justify-content: center; align-items: flex-start; flex-wrap: wrap; max-width: 1340px; margin: 0 auto; }
+.frame-wrap { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.frame-cap { font-size: 12px; font-weight: 600; color: var(--ink2); background: rgba(255,255,255,.72); border: 1px solid rgba(18,21,26,.06); padding: 7px 14px; border-radius: 999px; }
+.frame-cap b { color: var(--accent); font-weight: 700; }
+
+.phone {
+  width: 390px; background: var(--bg); border-radius: 42px; overflow: hidden; position: relative;
+  box-shadow: 0 40px 80px -28px rgba(18, 24, 38, .38), 0 0 0 1px rgba(18, 24, 38, .05), inset 0 0 0 1.5px rgba(255,255,255,.75);
+  display: flex; flex-direction: column;
+}
+.phone.tall { max-height: none; }
+.inner { padding: 20px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+
+.ic { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex: none; }
+.ic.fill { fill: currentColor; stroke: none; }
+
+/* 通用 */
+.top-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.h1 { font-size: 28px; font-weight: 700; letter-spacing: -.2px; line-height: 1.15; }
+.sub { font-size: 11px; color: var(--ter); margin-top: 3px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 5px 9px; border-radius: 999px; background: #F1F3F6; color: var(--ink2); white-space: nowrap; line-height: 1.2; }
+.pill .ic { font-size: 10px; }
+.pill.white14 { background: rgba(255,255,255,.14); color: #fff; }
+.pill.red { background: var(--accent); color: #fff; }
+.pill.green { background: var(--green-soft); color: var(--green); }
+.pill.amber { background: var(--amber-soft); color: var(--amber); }
+.pill.ghost { background: #fff; border: 1px solid #EEF0F4; color: var(--ink); }
+.btn-ghost { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid #EEF0F4; color: var(--ink); }
+
+.card { background: #fff; border-radius: 24px; padding: 16px; box-shadow: 0 8px 16px -8px rgba(18,21,26,.06), 0 0 0 .6px #EEF0F4; }
+.card.p18 { padding: 18px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.sec-head .t { font-size: 17px; font-weight: 700; line-height: 1.2; }
+.sec-head .s { font-size: 11px; color: var(--ter); margin-top: 2px; }
+.sec-head .more { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--ink2); }
+.sec-head .more .ic { font-size: 10px; }
+
+/* 头部 */
+.head-right { display: flex; align-items: center; gap: 8px; }
+
+/* Hero */
+.hero {
+  position: relative; border-radius: 28px; padding: 20px; overflow: hidden; color: #fff;
+  background: linear-gradient(135deg, #1A1D23 0%, #2A2F39 100%);
+  box-shadow: 0 24px 40px -18px rgba(10, 14, 24, .55);
+}
+.hero::before { content: ''; position: absolute; width: 230px; height: 230px; right: -70px; top: -130px; border-radius: 50%; background: rgba(249,66,57,.55); filter: blur(70px); }
+.hero::after { content: ''; position: absolute; width: 180px; height: 180px; left: -110px; bottom: -110px; border-radius: 50%; background: rgba(255,255,255,.09); filter: blur(52px); }
+.hero > * { position: relative; z-index: 1; }
+.hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.hero-name { display: flex; align-items: center; gap: 6px; }
+.hero-name b { font-size: 20px; font-weight: 700; }
+.plate { font-size: 11px; font-weight: 600; background: rgba(255,255,255,.14); padding: 3px 7px; border-radius: 999px; color: rgba(255,255,255,.92); }
+.hero-model { font-size: 12px; color: rgba(255,255,255,.55); margin-top: 4px; }
+.hero-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.hero-car-wrap { position: relative; display: flex; justify-content: center; padding: 8px 0 6px; }
+.hero-car-glow { position: absolute; width: 240px; height: 56px; border-radius: 50%; background: rgba(249,66,57,.32); filter: blur(36px); bottom: 10px; }
+.hero-car { height: 150px; object-fit: contain; filter: drop-shadow(0 12px 14px rgba(0,0,0,.3)); position: relative; }
+.hero-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.range { display: flex; align-items: baseline; gap: 4px; }
+.range b { font-family: 'Saira', 'MiSans', sans-serif; font-size: 46px; font-weight: 700; line-height: .95; letter-spacing: -.5px; }
+.range span { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.55); }
+.range-cap { font-size: 11px; color: rgba(255,255,255,.45); margin-top: 2px; }
+.side { text-align: right; }
+.soc { display: flex; align-items: baseline; justify-content: flex-end; gap: 3px; }
+.soc b { font-family: 'Saira'; font-size: 20px; font-weight: 700; }
+.soc span { font-family: 'Saira'; font-size: 12px; font-weight: 500; color: rgba(255,255,255,.6); }
+.bar { width: 112px; height: 6px; border-radius: 999px; background: rgba(255,255,255,.14); margin: 7px 0 7px auto; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.odo { font-size: 11px; color: rgba(255,255,255,.5); }
+
+/* 状态条 */
+.chips { display: flex; gap: 10px; overflow: hidden; margin: 0 -16px; padding: 2px 16px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; width: 112px; background: #fff; border-radius: 18px; padding: 11px 13px; box-shadow: 0 0 0 .8px #EEF0F4; display: flex; flex-direction: column; gap: 7px; }
+.chip .ct { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ter); }
+.chip .ct .ic { font-size: 11px; color: var(--ink2); }
+.chip .cv { font-size: 13px; font-weight: 600; }
+.chip.warn { box-shadow: 0 0 0 .8px rgba(255,159,10,.4); background: #FFFCF8; }
+.chip.warn .ct .ic, .chip.warn .cv { color: var(--amber); }
+
+/* 车控宫格 */
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.ctl { background: #FAFBFC; border-radius: 18px; padding: 12px 4px; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 0 0 .8px #F0F1F4; }
+.ctl .circ { width: 46px; height: 46px; border-radius: 50%; background: #F3F4F7; display: flex; align-items: center; justify-content: center; color: var(--ink2); font-size: 18px; }
+.ctl span { font-size: 12px; font-weight: 500; color: var(--ink); }
+.ctl.on { background: #FFF9F8; box-shadow: 0 0 0 .8px rgba(249,66,57,.35); }
+.ctl.on .circ { background: var(--accent-soft); color: var(--accent); }
+.ctl.on.amber { background: #FFFBF5; box-shadow: 0 0 0 .8px rgba(255,159,10,.38); }
+.ctl.on.amber .circ { background: var(--amber-soft); color: var(--amber); }
+
+/* 充电 */
+.charge-body { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.charge-body img { width: 148px; height: 45px; object-fit: contain; flex: none; }
+.charge-num { display: flex; align-items: baseline; gap: 3px; }
+.charge-num b { font-family: 'Saira'; font-size: 34px; font-weight: 700; line-height: 1; }
+.charge-num .p { font-family: 'Saira'; font-size: 14px; font-weight: 500; color: var(--ter); }
+.charge-num .lim { font-size: 11px; color: var(--ter); margin-left: 4px; }
+.charge-diff { font-size: 12px; color: var(--ink2); margin-top: 5px; }
+.charge-meta { font-size: 10px; color: var(--ter); margin-top: 4px; }
+.limit-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.limit-row .lab { font-size: 12px; font-weight: 500; color: var(--ink2); margin-right: auto; }
+.limit { font-family: 'Saira'; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: #F3F4F7; color: var(--ink2); }
+.limit.on { background: var(--ink); color: #fff; }
+.btn-main { height: 46px; border-radius: 16px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 10px 18px -10px rgba(249,66,57,.7); }
+.btn-main .ic { font-size: 13px; }
+
+/* 健康 */
+.hrow { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+.hrow + .hrow { border-top: 1px solid var(--line); }
+.circ-sm { width: 36px; height: 36px; border-radius: 50%; background: #F3F4F7; display: flex; align-items: center; justify-content: center; color: var(--ink2); font-size: 15px; flex: none; }
+.circ-sm.warn { background: var(--amber-soft); color: var(--amber); }
+.hrow .text { flex: 1; min-width: 0; }
+.hrow .tt { font-size: 14px; font-weight: 600; }
+.hrow .ts { font-size: 11px; color: var(--ter); margin-top: 2px; }
+.hrow .ts.warn { color: var(--amber); }
+.hrow .st { font-size: 12px; font-weight: 600; color: var(--green); }
+.hrow .st.warn { color: var(--amber); }
+.tires { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
+.tire { background: #FAFBFC; border-radius: 14px; padding: 9px 0; text-align: center; box-shadow: 0 0 0 .8px #F0F1F4; }
+.tire .tl { font-size: 10px; color: var(--ter); }
+.tire .tv { font-family: 'Saira'; font-size: 17px; font-weight: 700; margin-top: 2px; }
+.tire .tv small { font-family: 'Saira'; font-size: 9px; font-weight: 500; color: var(--ter); margin-left: 2px; }
+.tire.warn { background: var(--amber-soft); box-shadow: 0 0 0 .8px rgba(255,159,10,.35); }
+.tire.warn .tv { color: var(--amber); }
+.maint { background: #FAFBFC; border-radius: 16px; padding: 12px; margin-top: 12px; }
+.maint .mrow { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); font-weight: 500; }
+.maint .mrow .ic { font-size: 11px; }
+.maint .mval { margin-left: auto; font-family: 'MiSans'; font-size: 12px; font-weight: 600; color: var(--ink); }
+.mbar { height: 6px; border-radius: 999px; background: #F1F3F6; margin-top: 9px; overflow: hidden; }
+.mbar i { display: block; height: 100%; width: 77%; border-radius: 999px; background: var(--accent); }
+
+/* 最近消息 */
+.mrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.mrow + .mrow { border-top: 1px solid var(--line); }
+.circ-xs { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+.circ-xs.red { background: var(--accent-soft); color: var(--accent); }
+.circ-xs.amber { background: var(--amber-soft); color: var(--amber); }
+.circ-xs.green { background: var(--green-soft); color: var(--green); }
+.circ-xs.dark { background: #EEF0F4; color: var(--ink); }
+.mrow .mt { flex: 1; min-width: 0; }
+.mrow .mtop { display: flex; align-items: center; gap: 5px; }
+.mrow .mtt { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.mrow .ms { font-size: 11px; color: var(--ter); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow .mtime { font-size: 10px; color: var(--ter); flex: none; }
+.footnote { text-align: center; font-size: 11px; color: var(--ter); line-height: 1.8; padding-top: 4px; }
+
+/* Tabbar */
+.tabbar { margin-top: auto; background: #fff; border-top: 1px solid #EFF1F4; padding: 9px 0 26px; display: flex; position: relative; }
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; color: #9AA1AD; position: relative; }
+.tab .ic { font-size: 21px; }
+.tab.active { color: var(--accent); }
+.tab .badge { position: absolute; top: -4px; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 999px; background: var(--accent); color: #fff; font-family: 'Saira'; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+
+/* 消息页 */
+.filterbar { display: flex; gap: 8px; }
+.fchip { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; padding: 9px 14px; border-radius: 999px; background: #fff; color: var(--ink2); box-shadow: 0 0 0 .8px #EEF0F4; }
+.fchip.on { background: var(--accent); color: #fff; box-shadow: none; }
+.fchip .cnt { min-width: 17px; height: 17px; border-radius: 999px; background: var(--accent); color: #fff; font-family: 'Saira'; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+.fchip.on .cnt { background: #fff; color: var(--accent); }
+.dgroup { display: flex; align-items: center; gap: 6px; margin: 2px 0 -4px 4px; }
+.dgroup b { font-size: 12px; font-weight: 600; color: var(--ink2); }
+.dgroup span { font-family: 'Saira'; font-size: 11px; font-weight: 500; color: var(--ter); }
+.mlist { background: #fff; border-radius: 24px; padding: 14px; box-shadow: 0 8px 16px -8px rgba(18,21,26,.06), 0 0 0 .6px #EEF0F4; }
+.mitem { display: flex; gap: 12px; padding: 11px 0; }
+.mitem + .mitem { border-top: 1px solid var(--line); }
+.micon-wrap { position: relative; flex: none; }
+.micon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.micon.red { background: var(--accent-soft); color: var(--accent); }
+.micon.amber { background: var(--amber-soft); color: var(--amber); }
+.micon.green { background: var(--green-soft); color: var(--green); }
+.micon.dark { background: #EEF0F4; color: var(--ink); }
+.micon-wrap .udot { position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 1.5px solid #fff; }
+.mitem .body { flex: 1; min-width: 0; }
+.mitem .trow { display: flex; align-items: baseline; gap: 6px; }
+.mitem .t { font-size: 14px; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mitem.read .t { color: var(--ink2); font-weight: 500; }
+.mitem .tm { font-size: 10px; color: var(--ter); flex: none; }
+.mitem .d { font-size: 12px; color: var(--ter); line-height: 1.55; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mitem .meta { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+.mtag { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; }
+.mtag.red { background: var(--accent-soft); color: var(--accent); }
+.mtag.amber { background: var(--amber-soft); color: var(--amber); }
+.mtag.green { background: var(--green-soft); color: var(--green); }
+.mtag.dark { background: #EEF0F4; color: var(--ink2); }
+.mini-car { font-size: 10px; color: var(--ter); }
+
+/* 状态 sheet */
+.sheet { position: relative; }
+.sheet .grabber { width: 36px; height: 5px; border-radius: 999px; background: #D9DDE3; margin: 8px auto 2px; }
+.sheet-head { display: flex; align-items: center; gap: 8px; }
+.sheet-head .tx { flex: 1; min-width: 0; }
+.online { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ter); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.online i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+.round-btn { width: 34px; height: 34px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .6px #EEF0F4; display: flex; align-items: center; justify-content: center; color: var(--ink); font-size: 12px; flex: none; }
+.smallbtn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 8px 12px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 .6px #EEF0F4; color: var(--ink); flex: none; }
+.smallbtn .ic { font-size: 12px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stcell { display: flex; align-items: center; gap: 10px; background: #FAFBFC; border-radius: 16px; padding: 11px; box-shadow: 0 0 0 .8px #F0F1F4; }
+.stcell.warn { background: #FFFBF5; box-shadow: 0 0 0 .8px rgba(255,159,10,.3); }
+.stcell .circ-sm { width: 34px; height: 34px; font-size: 14px; }
+.stcell .k { font-size: 11px; color: var(--ter); }
+.stcell .val { font-size: 13px; font-weight: 600; margin-top: 1px; }
+.stcell.warn .val { color: var(--amber); }
+.kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; }
+.kv + .kv { border-top: 1px solid var(--line); }
+.kv .k { font-size: 12px; color: var(--ter); }
+.kv .v { font-size: 12px; font-weight: 600; text-align: right; }
+.kv .v.hl { color: var(--accent); }
+.tires.big .tire { padding: 12px 0; border-radius: 16px; }
+.tires.big .tv { font-size: 20px; }
+.tires.big .tl { font-size: 10px; }
+
+/* HUD 覆盖 */
+.hud-mask { position: absolute; inset: 0; background: rgba(0,0,0,.32); display: flex; align-items: center; justify-content: center; z-index: 20; }
+.hud { width: 256px; background: #fff; border-radius: 26px; padding: 22px; text-align: center; box-shadow: 0 30px 50px -18px rgba(0,0,0,.4); }
+.hud .ring { width: 66px; height: 66px; border-radius: 50%; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; }
+.hud .ring.ok { background: var(--green-soft); color: var(--green); font-size: 28px; }
+.hud .ring.send { background: var(--accent-soft); color: var(--accent); font-size: 26px; }
+.hud h4 { font-size: 16px; font-weight: 700; }
+.hud p { font-size: 12px; color: var(--ink2); line-height: 1.65; margin-top: 6px; }
+.spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #FFD3CF; border-top-color: var(--accent); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-lock-open" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.4-2.1"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="19" r="1.6"/><path d="M8 15.2a5.6 5.6 0 0 1 8 0"/><path d="M5 12a10 10 0 0 1 14 0"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9 4.8l3 2 3-2M9 19.2l3-2 3 2"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="12" rx="3"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8M8 14h8"/></symbol>
+  <symbol id="i-win" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1.4 3.4 5 5 5 9a5 5 0 0 1-10 0c0-1.6.6-2.8 1.5-4 .5 1.8 1.6 2.4 2 2.4C10 8 11 5.6 12 3z"/></symbol>
+  <symbol id="i-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3.8V9.4M4.8 16.2l4.8-2.7M19.2 16.2l-4.8-2.7"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.4c0 4.6-2.9 7.9-7 9.6-4.1-1.7-7-5-7-9.6V6z"/><path d="M12 3v18"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L5.5 13H10l-1 8.5L17.5 11H13z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3z"/><path d="M12 9.5v4.2"/><circle cx="12" cy="16.6" r=".6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 4a4.6 4.6 0 0 0-5.9 5.9L3 15.5V20h4.5l5.6-5.6A4.6 4.6 0 0 0 19 8.5l-3 3-2-2 3-3"/></symbol>
+  <symbol id="i-cycle" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4.5V9h-4.5M20 12a8 8 0 0 1-14 5.3L4 15M4 19.5V15h4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 2H4.4z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></symbol>
+  <symbol id="i-shield-lock" viewBox="0 0 24 24"><path d="M12 3l7 3v5.4c0 4.6-2.9 7.9-7 9.6-4.1-1.7-7-5-7-9.6V6z"/><rect x="9" y="11" width="6" height="5" rx="1.4"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 16v-3l2-4.6A3 3 0 0 1 8.8 6.6h6.4a3 3 0 0 1 2.8 1.8L20 13v3"/><path d="M4 16h16v2.5H4z"/><circle cx="7.5" cy="16.6" r="1.5"/><circle cx="16.5" cy="16.6" r="1.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4.6h-4.6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-oct" viewBox="0 0 24 24"><path d="M8.2 3.5h7.6l4.7 4.7v7.6l-4.7 4.7H8.2l-4.7-4.7V8.2z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9L18 18M18 6l-2.1 2.1M8.1 15.9L6 18"/></symbol>
+  <symbol id="i-car2" viewBox="0 0 24 24"><path d="M3 17v-2.6l1.6-3.6A2.6 2.6 0 0 1 7 9.2h4a2.6 2.6 0 0 1 2.4 1.6L15 14.4V17"/><path d="M3 17h12"/><circle cx="6" cy="17.6" r="1.3"/><circle cx="12" cy="17.6" r="1.3"/><path d="M17 12.5l4-1.5M19.5 4.5v4"/></symbol>
+</svg>
+
+<div class="page-head">
+  <div>
+    <h1>MG <span>爱车</span> · SwiftUI 复刻 UI 预览</h1>
+    <p>与原 IPA（MG Live 2.3.1）同源的品牌红 #F94239、MiSans / Saira 字体、白色车身图与 3D 电池包素材。仅保留「爱车」与「消息」，商城 / 服务 / 发现 / 广告全部移除。以下为 HTML 静态预览，实际交互以 Xcode 工程为准。</p>
+  </div>
+  <div class="legend">
+    <i>本地 Mock 数据</i><i>SwiftUI · iOS 16+</i><i>XcodeGen</i><i>双车辆切换</i><i>车控 HUD 反馈</i>
+  </div>
+</div>
+
+<div class="stage">
+
+  <!-- ============ 爱车 ============ -->
+  <div class="frame-wrap">
+    <div class="frame-cap"><b>01</b> 爱车 · 主页面</div>
+    <div class="phone">
+      <div class="inner">
+
+        <div class="top-head">
+          <div>
+            <div class="h1">爱车</div>
+            <div class="sub">2 台已绑定车辆 · 本地演示数据</div>
+          </div>
+          <div class="btn-ghost"><svg class="ic" style="font-size:13px"><use href="#i-car2"/></svg>切换车辆</div>
+        </div>
+
+        <div class="hero">
+          <div class="hero-top">
+            <div>
+              <div class="hero-name"><b>小白</b><span class="plate">粤B·D56218</span></div>
+              <div class="hero-model">MG4 EV 2026款 520km 四驱性能版</div>
+            </div>
+            <div class="hero-pills">
+              <span class="pill white14"><svg class="ic"><use href="#i-lock"/></svg>已上锁</span>
+            </div>
+          </div>
+          <div class="hero-car-wrap">
+            <div class="hero-car-glow"></div>
+            <img class="hero-car" src="../MGLiveLite/Resources/Assets.xcassets/CarBody.imageset/carbody.png" alt="MG4 EV">
+          </div>
+          <div class="hero-bottom">
+            <div>
+              <div class="range"><b>354</b><span>km</span></div>
+              <div class="range-cap">当前续航</div>
+            </div>
+            <div class="side">
+              <div class="soc"><b>68</b><span>%</span></div>
+              <div class="bar"><i style="width:68%"></i></div>
+              <div class="odo">总里程 12,486 km</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chips">
+          <div class="chip"><div class="ct"><svg class="ic"><use href="#i-lock"/></svg>车锁</div><div class="cv">已上锁</div></div>
+          <div class="chip warn"><div class="ct"><svg class="ic"><use href="#i-win"/></svg>车窗</div><div class="cv">未关闭</div></div>
+          <div class="chip"><div class="ct"><svg class="ic"><use href="#i-bag"/></svg>后备箱</div><div class="cv">已关闭</div></div>
+          <div class="chip warn"><div class="ct"><svg class="ic"><use href="#i-target"/></svg>胎压</div><div class="cv">需关注</div></div>
+          <div class="chip"><div class="ct"><svg class="ic"><use href="#i-snow"/></svg>空调</div><div class="cv">已关闭</div></div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head">
+            <div><div class="t">远程车控</div><div class="s">点击即执行 · 执行结果同步到消息中心</div></div>
+          </div>
+          <div class="grid4">
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-lock-open"/></svg></div><span>解锁</span></div>
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-radio"/></svg></div><span>寻车</span></div>
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-snow"/></svg></div><span>空调</span></div>
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-bag"/></svg></div><span>后备箱</span></div>
+            <div class="ctl on amber"><div class="circ"><svg class="ic"><use href="#i-win"/></svg></div><span>车窗</span></div>
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-flame"/></svg></div><span>座椅加热</span></div>
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-wheel"/></svg></div><span>方向盘加热</span></div>
+            <div class="ctl"><div class="circ"><svg class="ic"><use href="#i-shield"/></svg></div><span>哨兵模式</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head">
+            <div><div class="t">充电中心</div><div class="s">设置充电上限，按需补能</div></div>
+            <span class="pill">未充电</span>
+          </div>
+          <div class="charge-body">
+            <img src="../MGLiveLite/Resources/Assets.xcassets/BatteryGreen70.imageset/batterygreen70.png" alt="电池包 68%">
+            <div>
+              <div class="charge-num"><b>68</b><span class="p">%</span><span class="lim">/ 上限 90%</span></div>
+              <div class="charge-diff">距离充电上限还差 22%</div>
+              <div class="charge-meta">电池容量 64 kWh · 满电续航 520 km</div>
+            </div>
+          </div>
+          <div class="limit-row">
+            <span class="lab">充电上限</span>
+            <span class="limit">80%</span><span class="limit on">90%</span><span class="limit">100%</span>
+          </div>
+          <div class="btn-main"><svg class="ic"><use href="#i-bolt"/></svg>立即充电</div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head">
+            <div><div class="t">车辆健康</div><div class="s">基于最近一次车况上报</div></div>
+            <span class="pill amber"><svg class="ic"><use href="#i-warn"/></svg>需关注</span>
+          </div>
+          <div>
+            <div class="hrow"><div class="circ-sm"><svg class="ic"><use href="#i-bolt"/></svg></div><div class="text"><div class="tt">动力电池</div><div class="ts">SOH 97% · 温度正常</div></div><div class="st">良好</div></div>
+            <div class="hrow"><div class="circ-sm"><svg class="ic"><use href="#i-gear"/></svg></div><div class="text"><div class="tt">驱动电机</div><div class="ts">运行参数正常</div></div><div class="st">良好</div></div>
+            <div class="hrow"><div class="circ-sm"><svg class="ic"><use href="#i-oct"/></svg></div><div class="text"><div class="tt">制动系统</div><div class="ts">制动液位正常</div></div><div class="st">良好</div></div>
+            <div class="hrow"><div class="circ-sm warn"><svg class="ic"><use href="#i-target"/></svg></div><div class="text"><div class="tt">轮胎</div><div class="ts warn">右前轮 2.1 bar 偏低</div></div><div class="st warn">需关注</div></div>
+          </div>
+          <div class="tires">
+            <div class="tire"><div class="tl">左前</div><div class="tv">2.4<small>bar</small></div></div>
+            <div class="tire warn"><div class="tl">右前</div><div class="tv">2.1<small>bar</small></div></div>
+            <div class="tire"><div class="tl">左后</div><div class="tv">2.5<small>bar</small></div></div>
+            <div class="tire"><div class="tl">右后</div><div class="tv">2.4<small>bar</small></div></div>
+          </div>
+          <div class="maint">
+            <div class="mrow"><svg class="ic"><use href="#i-wrench"/></svg>下次保养<span class="mval">剩余 2,300 km / 88 天</span></div>
+            <div class="mbar"><i></i></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head">
+            <div><div class="t">最近消息</div><div class="s">5 条未读</div></div>
+            <span class="more">全部消息<svg class="ic"><use href="#i-chev"/></svg></span>
+          </div>
+          <div class="mrow">
+            <div class="circ-xs amber"><svg class="ic"><use href="#i-warn"/></svg></div>
+            <div class="mt"><div class="mtop"><span class="mtt">右前轮胎压偏低</span><span class="dot"></span></div><div class="ms">检测到右前轮胎压 2.1 bar，低于建议值 2.3 bar…</div></div>
+            <div class="mtime">00:58</div>
+          </div>
+          <div class="mrow">
+            <div class="circ-xs red"><svg class="ic"><use href="#i-radio"/></svg></div>
+            <div class="mt"><div class="mtop"><span class="mtt">空调已开启</span><span class="dot"></span></div><div class="ms">已远程开启 小白 的空调，设定温度 24℃…</div></div>
+            <div class="mtime">00:22</div>
+          </div>
+          <div class="mrow">
+            <div class="circ-xs amber"><svg class="ic"><use href="#i-warn"/></svg></div>
+            <div class="mt"><div class="mtop"><span class="mtt">车窗未关闭提醒</span><span class="dot"></span></div><div class="ms">检测到车辆车窗未完全关闭，离车时请注意…</div></div>
+            <div class="mtime">昨天</div>
+          </div>
+        </div>
+
+        <div class="footnote">已精简：仅保留爱车与消息 · 无商城 / 服务 / 发现 / 广告<br>Mock 数据 · 更新于 2026年12月21日 01:33</div>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab active"><svg class="ic"><use href="#i-car"/></svg>爱车</div>
+        <div class="tab"><svg class="ic"><use href="#i-bell"/></svg>消息<span class="badge">5</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 消息 ============ -->
+  <div class="frame-wrap">
+    <div class="frame-cap"><b>02</b> 消息中心 · 仅爱车与系统</div>
+    <div class="phone">
+      <div class="inner">
+
+        <div class="top-head">
+          <div>
+            <div class="h1">消息</div>
+            <div class="sub">仅显示爱车与系统通知 · 5 条未读</div>
+          </div>
+          <div class="btn-ghost"><svg class="ic" style="font-size:12px"><use href="#i-check"/></svg>全部已读</div>
+        </div>
+
+        <div class="filterbar">
+          <div class="fchip on">全部<span class="cnt">5</span></div>
+          <div class="fchip">车辆<span class="cnt">4</span></div>
+          <div class="fchip">系统<span class="cnt">1</span></div>
+        </div>
+
+        <div class="dgroup"><b>今天</b><span>3</span></div>
+        <div class="mlist">
+          <div class="mitem">
+            <div class="micon-wrap"><div class="micon amber"><svg class="ic"><use href="#i-warn"/></svg></div><span class="udot"></span></div>
+            <div class="body">
+              <div class="trow"><span class="t">右前轮胎压偏低</span><span class="tm">00:58</span></div>
+              <div class="d">检测到右前轮胎压 2.1 bar，低于建议值 2.3 bar。请尽快检查轮胎是否存在慢漏气，必要时补充胎压。</div>
+              <div class="meta"><span class="mtag amber">车辆告警</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+          <div class="mitem">
+            <div class="micon-wrap"><div class="micon red"><svg class="ic"><use href="#i-radio"/></svg></div><span class="udot"></span></div>
+            <div class="body">
+              <div class="trow"><span class="t">空调已开启</span><span class="tm">00:22</span></div>
+              <div class="d">已远程开启 小白 的空调，设定温度 24℃。当前车内温度 26.5℃，稍后自动调节至设定温度。</div>
+              <div class="meta"><span class="mtag red">远程车控</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+          <div class="mitem">
+            <div class="micon-wrap"><div class="micon amber"><svg class="ic"><use href="#i-warn"/></svg></div><span class="udot"></span></div>
+            <div class="body">
+              <div class="trow"><span class="t">车窗未关闭提醒</span><span class="tm">昨天</span></div>
+              <div class="d">检测到车辆车窗未完全关闭，离车时请注意车辆安全。可在「爱车 - 远程车控」中使用一键关窗。</div>
+              <div class="meta"><span class="mtag amber">车辆告警</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dgroup"><b>昨天</b><span>2</span></div>
+        <div class="mlist">
+          <div class="mitem read">
+            <div class="micon-wrap"><div class="micon green"><svg class="ic"><use href="#i-bolt"/></svg></div></div>
+            <div class="body">
+              <div class="trow"><span class="t">充电完成</span><span class="tm">昨天 22:30</span></div>
+              <div class="d">小白 已充电至 90%（充电上限），本次充电量 28.6 kWh，已自动停止充电。当前续航 468 km。</div>
+              <div class="meta"><span class="mtag green">充电提醒</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+          <div class="mitem">
+            <div class="micon-wrap"><div class="micon red"><svg class="ic"><use href="#i-cycle"/></svg></div><span class="udot"></span></div>
+            <div class="body">
+              <div class="trow"><span class="t">发现新版本 V2.4.0</span><span class="tm">昨天 20:30</span></div>
+              <div class="d">本次升级包含智能座舱体验优化、充电策略优化与泊车辅助改进，建议您在驻车时完成升级。</div>
+              <div class="meta"><span class="mtag red">系统升级</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dgroup"><b>近 7 天</b><span>4</span></div>
+        <div class="mlist">
+          <div class="mitem read">
+            <div class="micon-wrap"><div class="micon amber"><svg class="ic"><use href="#i-shield"/></svg></div></div>
+            <div class="body">
+              <div class="trow"><span class="t">哨兵模式告警</span><span class="tm">昨天 00:35</span></div>
+              <div class="d">哨兵模式检测到车辆周边有人员长时间停留，已录制短视频并保存至相册。请留意车辆周边情况。</div>
+              <div class="meta"><span class="mtag amber">哨兵模式</span><span class="mini-car">小紫</span></div>
+            </div>
+          </div>
+          <div class="mitem read">
+            <div class="micon-wrap"><div class="micon red"><svg class="ic"><use href="#i-wrench"/></svg></div></div>
+            <div class="body">
+              <div class="trow"><span class="t">保养提醒</span><span class="tm">昨天 00:00</span></div>
+              <div class="d">小白 距离下次保养还剩 2,300 km（或 88 天），建议提前规划保养时间。</div>
+              <div class="meta"><span class="mtag red">保养提醒</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+          <div class="mitem read">
+            <div class="micon-wrap"><div class="micon red"><svg class="ic"><use href="#i-lock-open"/></svg></div></div>
+            <div class="body">
+              <div class="trow"><span class="t">车辆已解锁</span><span class="tm">前天 23:00</span></div>
+              <div class="d">您已通过 App 远程解锁 小白（粤B·D56218）。若 5 分钟内未开启车门，车辆将自动重新上锁。</div>
+              <div class="meta"><span class="mtag red">远程车控</span><span class="mini-car">小白</span></div>
+            </div>
+          </div>
+          <div class="mitem read">
+            <div class="micon-wrap"><div class="micon green"><svg class="ic"><use href="#i-bolt"/></svg></div></div>
+            <div class="body">
+              <div class="trow"><span class="t">电池预热完成</span><span class="tm">前天 21:40</span></div>
+              <div class="d">小紫 动力电池温度已升至 22℃，处于最佳工作区间，可正常快充。</div>
+              <div class="meta"><span class="mtag green">充电提醒</span><span class="mini-car">小紫</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="footnote">已移除商城 / 服务 / 发现 / 广告相关消息 · 仅保留爱车与系统通知</div>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab"><svg class="ic"><use href="#i-car"/></svg>爱车</div>
+        <div class="tab active"><svg class="ic"><use href="#i-bell"/></svg>消息<span class="badge">5</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 车辆状态 + HUD ============ -->
+  <div class="frame-wrap">
+    <div class="frame-cap"><b>03</b> 车辆状态 + 指令 HUD</div>
+    <div class="phone">
+      <div class="inner">
+        <div class="grabber" style="width:36px;height:5px;border-radius:999px;background:#D9DDE3;margin:2px auto 0"></div>
+        <div class="sheet-head">
+          <div class="tx">
+            <div class="h1" style="font-size:22px">车辆状态</div>
+            <div class="online"><i></i>小白 · 车辆在线 · 更新于 2026年12月21日 01:33</div>
+          </div>
+          <div class="smallbtn"><svg class="ic"><use href="#i-refresh"/></svg>刷新</div>
+          <div class="round-btn"><svg class="ic"><use href="#i-x"/></svg></div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head"><div><div class="t">车身状态</div><div class="s">车门 / 车窗 / 后备箱 / 前备箱 / 引擎盖 / 车锁</div></div></div>
+          <div class="grid2">
+            <div class="stcell"><div class="circ-sm"><svg class="ic"><use href="#i-car"/></svg></div><div><div class="k">车门</div><div class="val">已关闭</div></div></div>
+            <div class="stcell warn"><div class="circ-sm warn"><svg class="ic"><use href="#i-win"/></svg></div><div><div class="k">车窗</div><div class="val">未关闭</div></div></div>
+            <div class="stcell"><div class="circ-sm"><svg class="ic"><use href="#i-bag"/></svg></div><div><div class="k">后备箱</div><div class="val">已关闭</div></div></div>
+            <div class="stcell"><div class="circ-sm"><svg class="ic"><use href="#i-bag"/></svg></div><div><div class="k">前备箱</div><div class="val">已关闭</div></div></div>
+            <div class="stcell"><div class="circ-sm"><svg class="ic"><use href="#i-warn"/></svg></div><div><div class="k">引擎盖</div><div class="val">已关闭</div></div></div>
+            <div class="stcell"><div class="circ-sm"><svg class="ic"><use href="#i-lock"/></svg></div><div><div class="k">车锁</div><div class="val">已上锁</div></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head"><div><div class="t">胎压</div><div class="s">建议范围 2.2 - 2.8 bar</div></div><span class="pill amber">需关注</span></div>
+          <div class="tires big">
+            <div class="tire"><div class="tl">左前轮</div><div class="tv">2.4<small>bar</small></div></div>
+            <div class="tire warn"><div class="tl">右前轮</div><div class="tv">2.1<small>bar</small></div></div>
+            <div class="tire"><div class="tl">左后轮</div><div class="tv">2.5<small>bar</small></div></div>
+            <div class="tire"><div class="tl">右后轮</div><div class="tv">2.4<small>bar</small></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-head"><div><div class="t">舒适与安全</div></div></div>
+          <div class="kv"><span class="k">空调</span><span class="v">已关闭</span></div>
+          <div class="kv"><span class="k">座椅加热</span><span class="v">已关闭</span></div>
+          <div class="kv"><span class="k">方向盘加热</span><span class="v">已关闭</span></div>
+          <div class="kv"><span class="k">哨兵模式</span><span class="v">已关闭</span></div>
+          <div class="kv"><span class="k">车内温度</span><span class="v">26.5℃</span></div>
+          <div class="kv"><span class="k">车外温度</span><span class="v">29.0℃</span></div>
+          <div class="kv"><span class="k">蓄电池电压</span><span class="v">12.6 V</span></div>
+        </div>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab active"><svg class="ic"><use href="#i-car"/></svg>爱车</div>
+        <div class="tab"><svg class="ic"><use href="#i-bell"/></svg>消息<span class="badge">5</span></div>
+      </div>
+
+      <div class="hud-mask">
+        <div class="hud">
+          <div class="ring ok"><svg class="ic" style="font-size:28px;stroke-width:2.6"><use href="#i-check"/></svg></div>
+          <h4>寻车</h4>
+          <p>车辆已鸣笛并闪烁双闪灯 3 次，请注意周边</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>
