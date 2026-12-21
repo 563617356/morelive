@@ -17,3 +17,9 @@ __pycache__/
 
 # Preview screenshots (generated locally)
 preview/shot.png
+
+# Local capture artifacts (contain tokens / private keys — never commit)
+tools/capture/captures/
+tools/capture/*.crt
+tools/capture/*.key
+tools/capture/requests.log

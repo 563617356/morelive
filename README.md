@@ -57,10 +57,13 @@ mglive-lite/
 ├── README.md
 ├── preview/preview.html        # HTML 静态 UI 预览（登录 ×2 + 爱车 / 消息 / 状态+HUD）
 ├── docs/LIVE_API.md            # 真实网关协议说明（脱敏，无任何 token / 密钥）
+├── docs/CAPTURE_PLAYBOOK.md    # 路由器协作抓包流程（DNS 劫持 + 复用可信 CA 做 MITM + 反向隧道 + 还原）
+├── docs/PENDING_APIS.md        # 待补接口与权限清单（未抓到 / 需车主权限 / 未联调的登录链路）
 ├── tools/
 │   ├── prepare_assets.py       # 从原 IPA 提取车身图、电池包图、消息空状态图、登录页背景/主视觉、字体
 │   ├── make_icon.py            # 生成 1024 App 图标
-│   └── check_swift.py          # Windows 下的 Swift 括号配平静态检查
+│   ├── check_swift.py          # Windows 下的 Swift 括号配平静态检查
+│   └── capture/                # 抓包脚本（已脱敏：mitm_proxy.py / tunnel.py / router_side.sh；CA 与抓包产物仅本机）
 └── MGLiveLite/
     ├── Info.plist              # UIAppFonts 注册 MiSans / Saira；启动屏品牌红
     ├── App/
@@ -156,6 +159,8 @@ mglive-lite/
 - Token 只保存在本机 `UserDefaults`，**不写入代码仓库、不进入构建产物**，仓库内没有任何密钥或 token；`LiveConfig` 只保存用户自己粘贴的会话凭据。
 - 已读状态在真实模式下仅记录在本机（`msg/1.0/updateReadV2` 的参数未完全确认，不做调用）。
 - 真实接口字段语义来自抓包实测，详见 [`docs/LIVE_API.md`](docs/LIVE_API.md)。
+- 抓包链路（路由器 DNS 劫持 + 复用 iPhone 已信任的 wloc** 自签 CA 现场签叶子证书 + SSH 反向隧道 + 本机代理 + DoH 回源）的可复用步骤与踩坑记录见 [`docs/CAPTURE_PLAYBOOK.md`](docs/CAPTURE_PLAYBOOK.md)；脚本在 `tools/capture/`（已脱敏，CA 私钥与抓包原始 JSON 不入库）。
+- 尚未抓到、或需要车主账号（`relation = 1`）权限才能验证的接口 / 权限 / 登录链路，以及各自的补齐办法见 [`docs/PENDING_APIS.md`](docs/PENDING_APIS.md)。
 
 ---
 
