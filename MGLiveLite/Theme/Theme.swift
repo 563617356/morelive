@@ -19,6 +19,12 @@ enum Theme {
     // 品牌
     static let accent = Color(hex: 0xF94239)          // MG 红（选中态 / 主按钮）
     static let accentSoft = Color(hex: 0xFFECE9)
+    /// 主按钮渐变（红 → 深红），与登录页品牌徽标一致
+    static let accentGradient = LinearGradient(
+        colors: [Color(hex: 0xFF6A5F), Theme.accent, Color(hex: 0xDC2E26)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
     // 背景与文字
     static let bg = Color(hex: 0xF4F5F7)
     static let card = Color.white

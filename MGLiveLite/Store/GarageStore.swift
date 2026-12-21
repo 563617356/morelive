@@ -114,6 +114,17 @@ final class GarageStore: ObservableObject {
         self.messages = GarageStore.seedMessages(vehicles: [v1, v2])
     }
 
+    /// 退出登录时调用：停止计时器、清空执行中指令、恢复初始演示数据，避免上一位账号的车辆状态残留
+    func reset() {
+        stopChargeTicker()
+        execution = nil
+        selectedTab = .car
+        let fresh = GarageStore()
+        vehicles = fresh.vehicles
+        selectedVehicleID = fresh.selectedVehicleID
+        messages = fresh.messages
+    }
+
     // MARK: 当前车辆
 
     var vehicle: Vehicle {

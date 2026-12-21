@@ -4,6 +4,8 @@ import UIKit
 @main
 struct MGLiveLiteApp: App {
     @StateObject private var store = GarageStore()
+    @StateObject private var auth = AuthStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         Self.configureTabBar()
@@ -13,7 +15,13 @@ struct MGLiveLiteApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .environmentObject(auth)
                 .preferredColorScheme(.light)
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active {
+                        auth.validateSession()
+                    }
+                }
         }
     }
 

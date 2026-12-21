@@ -53,6 +53,12 @@ imageset('CarBody', im)
 im = Image.open(os.path.join(SRC, 'Frameworks/App.framework/flutter_assets/packages/saic_flutter_vehicle_message_reminding/assets/images/message_reminding_empty_data_source.png')).convert('RGBA')
 imageset('MsgEmpty', im)
 
+# 登录页素材（原包 MGLoginModule.bundle）：红色渐变背景 + 一键登录页紫色 MG07 主视觉
+im = Image.open(os.path.join(SRC, 'MGLoginModule.bundle/MGLoginModule_login_backgroundImage@3x.png')).convert('RGB')
+imageset('LoginBg', im)
+im = Image.open(os.path.join(SRC, 'MGLoginModule.bundle/MGLoginModule_login_ip_oneLogin@3x.png')).convert('RGBA')
+imageset('LoginHero', im)
+
 # 电池包 3D 图（绿色 10%..100%），按 alpha 包围盒裁剪
 bb = (326, 349, 808, 478)
 pad = 12

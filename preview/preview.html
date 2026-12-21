@@ -61,6 +61,56 @@ body {
 .pill.ghost { background: #fff; border: 1px solid #EEF0F4; color: var(--ink); }
 .btn-ghost { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid #EEF0F4; color: var(--ink); }
 
+/* 登录 */
+.phone.login { background: #fff; }
+.login-bg { position: relative; overflow: hidden; min-height: 800px; display: flex; flex-direction: column; }
+.login-bg::before { content: ''; position: absolute; inset: 0; background: url('../MGLiveLite/Resources/Assets.xcassets/LoginBg.imageset/loginbg.png') top center / cover no-repeat; z-index: 0; }
+.login-content { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; padding: 58px 24px 20px; }
+.brand-badge { width: 72px; height: 72px; border-radius: 21px; background: linear-gradient(135deg, #FF6A5F, #F94239 55%, #D92D25); display: flex; align-items: center; justify-content: center; color: #fff; font-family: 'Saira'; font-weight: 700; font-size: 27px; box-shadow: 0 14px 22px -8px rgba(249,66,57,.5); }
+.brand-name { font-size: 28px; font-weight: 700; margin-top: 12px; }
+.brand-sub { font-size: 13px; color: var(--ink2); margin-top: 5px; }
+.login-hero { width: 340px; margin: 2px -20px 0; display: block; }
+.login-hint-t { font-size: 18px; font-weight: 700; }
+.login-hint-s { font-size: 12px; color: var(--ink2); margin-top: 6px; text-align: center; }
+.login-action { width: 100%; margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; gap: 13px; align-items: center; }
+.btn-primary { width: 100%; height: 52px; border-radius: 26px; background: linear-gradient(135deg, #FF6A5F, #F94239 55%, #DC2E26); color: #fff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 14px 22px -12px rgba(249,66,57,.55); }
+.btn-primary .ic { font-size: 15px; stroke-width: 2.2; }
+.link-btn { font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 3px; padding: 6px 10px; }
+.link-btn .ic { font-size: 11px; stroke-width: 2.4; }
+.agree-row { display: flex; align-items: center; gap: 7px; width: 100%; font-size: 12px; color: var(--ink2); }
+.agree-row .box { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--ter); flex: none; display: flex; align-items: center; justify-content: center; }
+.agree-row .box.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.agree-row .box.on .ic { font-size: 10px; stroke-width: 3; }
+.agree-row .lk { color: var(--accent); }
+.agree-row .sp { flex: 1; }
+.tiny { font-size: 10px; color: var(--ter); }
+
+.login-nav { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 12px; }
+.round-btn { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.86); display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.round-btn .ic { transform: rotate(180deg); stroke-width: 2.4; }
+.safe-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; color: var(--ink2); }
+.safe-tag .ic { font-size: 11px; }
+.form-card { width: 100%; background: rgba(255,255,255,.93); border-radius: 28px; padding: 22px; box-shadow: 0 18px 34px -18px rgba(18,21,26,.22); }
+.form-card h2 { font-size: 24px; font-weight: 700; }
+.form-card .fs { font-size: 12px; color: var(--ink2); margin-top: 7px; line-height: 1.5; }
+.field { margin-top: 22px; height: 56px; border-radius: 16px; background: #F6F7F9; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+.field .pre { font-family: 'Saira'; font-weight: 700; font-size: 16px; }
+.field .div { width: 1px; height: 20px; background: #E4E7EC; }
+.field .val { font-family: 'Saira'; font-size: 17px; font-weight: 500; flex: 1; letter-spacing: .4px; }
+.field .ph { font-family: 'Saira'; font-size: 17px; color: var(--ter); flex: 1; }
+.field .ic { font-size: 17px; color: #C7CCD5; }
+.code-row { display: flex; gap: 9px; margin-top: 22px; }
+.code-box { flex: 1; height: 56px; border-radius: 14px; background: #F6F7F9; display: flex; align-items: center; justify-content: center; font-family: 'Saira'; font-size: 24px; font-weight: 700; box-shadow: inset 0 0 0 1px #E1E4EA; }
+.code-box.cur { box-shadow: inset 0 0 0 1.6px var(--accent); }
+.code-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 12px; }
+.code-meta .m { display: inline-flex; align-items: center; gap: 4px; color: var(--ink2); font-weight: 500; }
+.code-meta .m .ic { font-size: 10px; }
+.code-meta .r { color: var(--ter); font-weight: 600; }
+.demo-hint { margin-top: 14px; background: #FFF6E8; border-radius: 10px; padding: 8px 10px; font-size: 11px; color: var(--ink2); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.demo-hint .ic { font-size: 11px; }
+.form-bottom { width: 100%; margin-top: auto; padding-top: 16px; }
+.mini-hint { text-align: center; font-size: 11px; color: var(--ter); margin-top: 14px; }
+
 .card { background: #fff; border-radius: 24px; padding: 16px; box-shadow: 0 8px 16px -8px rgba(18,21,26,.06), 0 0 0 .6px #EEF0F4; }
 .card.p18 { padding: 18px; }
 .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
@@ -280,6 +330,8 @@ body {
   <symbol id="i-shield-lock" viewBox="0 0 24 24"><path d="M12 3l7 3v5.4c0 4.6-2.9 7.9-7 9.6-4.1-1.7-7-5-7-9.6V6z"/><rect x="9" y="11" width="6" height="5" rx="1.4"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></symbol>
   <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 16v-3l2-4.6A3 3 0 0 1 8.8 6.6h6.4a3 3 0 0 1 2.8 1.8L20 13v3"/><path d="M4 16h16v2.5H4z"/><circle cx="7.5" cy="16.6" r="1.5"/><circle cx="16.5" cy="16.6" r="1.5"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l4.2-1 10.6-10.6a2.1 2.1 0 0 0-3-3L5.2 16z"/><path d="M13.8 6.4l3 3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.2"/><circle cx="12" cy="7.9" r=".7" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4.6h-4.6"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-oct" viewBox="0 0 24 24"><path d="M8.2 3.5h7.6l4.7 4.7v7.6l-4.7 4.7H8.2l-4.7-4.7V8.2z"/></symbol>
@@ -293,11 +345,79 @@ body {
     <p>与原 IPA（MG Live 2.3.1）同源的品牌红 #F94239、MiSans / Saira 字体、白色车身图与 3D 电池包素材。仅保留「爱车」与「消息」，商城 / 服务 / 发现 / 广告全部移除。以下为 HTML 静态预览，实际交互以 Xcode 工程为准。</p>
   </div>
   <div class="legend">
-    <i>本地 Mock 数据</i><i>SwiftUI · iOS 16+</i><i>XcodeGen</i><i>双车辆切换</i><i>车控 HUD 反馈</i>
+    <i>登录鉴权（Mock）</i><i>SwiftUI · iOS 16+</i><i>XcodeGen</i><i>双车辆切换</i><i>车控 HUD 反馈</i>
   </div>
 </div>
 
 <div class="stage">
+
+  <!-- ============ 登录 · 一键登录 ============ -->
+  <div class="frame-wrap">
+    <div class="frame-cap"><b>00</b> 登录 · 一键登录</div>
+    <div class="phone login">
+      <div class="login-bg">
+        <div class="login-content">
+          <div class="brand-badge">MG</div>
+          <div class="brand-name">MG 爱车</div>
+          <div class="brand-sub">上汽名爵 · 车主专属车辆管家</div>
+          <img class="login-hero" src="../MGLiveLite/Resources/Assets.xcassets/LoginHero.imageset/loginhero.png" alt="MG07">
+          <div class="login-hint-t">本机号码一键登录</div>
+          <div class="login-hint-s">将使用本机号码 138****8000 验证并登录</div>
+          <div class="login-action">
+            <div class="btn-primary"><svg class="ic"><use href="#i-radio"/></svg>本机号码一键登录</div>
+            <div class="link-btn">其他手机号登录<svg class="ic"><use href="#i-chev"/></svg></div>
+            <div class="agree-row">
+              <span class="box on"><svg class="ic"><use href="#i-check"/></svg></span>
+              <span>我已阅读并同意<span class="lk">《用户协议》</span>与<span class="lk">《隐私政策》</span></span>
+              <span class="sp"></span>
+            </div>
+            <div class="tiny">演示环境不会发送真实短信 · 登录态仅保存在本机</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 登录 · 验证码 ============ -->
+  <div class="frame-wrap">
+    <div class="frame-cap"><b>00b</b> 登录 · 手机号验证码</div>
+    <div class="phone login">
+      <div class="login-bg">
+        <div class="login-content" style="align-items: stretch;">
+          <div class="login-nav">
+            <div class="round-btn"><svg class="ic"><use href="#i-chev"/></svg></div>
+            <span class="safe-tag"><svg class="ic"><use href="#i-shield-lock"/></svg>安全登录</span>
+          </div>
+          <div class="form-card">
+            <h2>输入验证码</h2>
+            <div class="fs">验证码已发送至 +86 138****8000</div>
+            <div class="code-row">
+              <div class="code-box">1</div>
+              <div class="code-box">2</div>
+              <div class="code-box">3</div>
+              <div class="code-box">4</div>
+              <div class="code-box">5</div>
+              <div class="code-box cur">6</div>
+            </div>
+            <div class="code-meta">
+              <span class="m"><svg class="ic"><use href="#i-pencil"/></svg>修改号码</span>
+              <span class="r" style="color:var(--accent)">重新获取验证码</span>
+            </div>
+            <div class="demo-hint"><svg class="ic"><use href="#i-info"/></svg>演示环境验证码 123456，已自动填入</div>
+            <div class="btn-primary" style="margin-top:20px;">登录</div>
+            <div class="mini-hint">未注册的手机号验证通过后将自动创建账号</div>
+          </div>
+          <div class="form-bottom">
+            <div class="agree-row">
+              <span class="box on"><svg class="ic"><use href="#i-check"/></svg></span>
+              <span>我已阅读并同意<span class="lk">《用户协议》</span>与<span class="lk">《隐私政策》</span></span>
+              <span class="sp"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ============ 爱车 ============ -->
   <div class="frame-wrap">
@@ -308,9 +428,12 @@ body {
         <div class="top-head">
           <div>
             <div class="h1">爱车</div>
-            <div class="sub">2 台已绑定车辆 · 本地演示数据</div>
+            <div class="sub">2 台已绑定车辆 · 138****8000</div>
           </div>
-          <div class="btn-ghost"><svg class="ic" style="font-size:13px"><use href="#i-car2"/></svg>切换车辆</div>
+          <div class="head-right">
+            <div class="btn-ghost"><svg class="ic" style="font-size:13px"><use href="#i-car2"/></svg>切换车辆</div>
+            <div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#FF6A5F,#F94239 55%,#DC2E26);color:#fff;font-family:'Saira';font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 14px -6px rgba(249,66,57,.5)">00</div>
+          </div>
         </div>
 
         <div class="hero">

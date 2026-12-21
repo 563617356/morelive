@@ -1,8 +1,26 @@
 import SwiftUI
 
-/// 根视图：只保留「爱车」与「消息」两个 Tab。
+/// 根视图：未登录 → 登录页（一键登录 / 手机号验证码登录）；已登录 → 「爱车」「消息」两个 Tab。
 /// 已移除原 App 的商城、服务、发现（社区/直播/资讯）与全部广告位。
 struct RootView: View {
+    @EnvironmentObject private var auth: AuthStore
+
+    var body: some View {
+        Group {
+            if auth.isLoggedIn {
+                MainTabView()
+                    .transition(.opacity)
+            } else {
+                LoginView()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: auth.isLoggedIn)
+    }
+}
+
+/// 登录后的主界面
+private struct MainTabView: View {
     @EnvironmentObject private var store: GarageStore
 
     var body: some View {
@@ -31,5 +49,6 @@ struct RootView: View {
 
 #Preview {
     RootView()
+        .environmentObject(AuthStore())
         .environmentObject(GarageStore())
 }

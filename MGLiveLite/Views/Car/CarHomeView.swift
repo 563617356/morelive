@@ -3,7 +3,9 @@ import SwiftUI
 /// 爱车 Tab：车辆主视觉 → 车身状态条 → 远程车控 → 充电中心 → 车辆健康 → 最近消息
 struct CarHomeView: View {
     @EnvironmentObject private var store: GarageStore
+    @EnvironmentObject private var auth: AuthStore
     @State private var showStatus = false
+    @State private var showAccount = false
 
     var body: some View {
         NavigationStack {
@@ -33,6 +35,11 @@ struct CarHomeView: View {
                 VehicleStatusView()
                     .environmentObject(store)
             }
+            .sheet(isPresented: $showAccount) {
+                AccountSheet()
+                    .environmentObject(store)
+                    .environmentObject(auth)
+            }
         }
     }
 
@@ -42,14 +49,42 @@ struct CarHomeView: View {
                 Text("爱车")
                     .font(.mg(28, .bold))
                     .foregroundStyle(Theme.ink)
-                Text("\(store.vehicles.count) 台已绑定车辆 · 本地演示数据")
+                Text(headerSubtitle)
                     .font(.mg(11))
                     .foregroundStyle(Theme.tertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 8)
             vehicleSwitcher
+            accountButton
         }
         .padding(.top, 6)
+    }
+
+    private var headerSubtitle: String {
+        if let session = auth.session {
+            return "\(store.vehicles.count) 台已绑定车辆 · \(session.maskedPhone)"
+        }
+        return "\(store.vehicles.count) 台已绑定车辆"
+    }
+
+    private var accountButton: some View {
+        Button {
+            showAccount = true
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(Theme.accentGradient)
+                    .frame(width: 38, height: 38)
+                Text(auth.session?.avatarText ?? "我")
+                    .font(.digits(14, .bold))
+                    .foregroundStyle(.white)
+            }
+            .shadow(color: Theme.accent.opacity(0.22), radius: 8, x: 0, y: 4)
+        }
+        .buttonStyle(PressableCardButtonStyle())
+        .accessibilityLabel("账号与设置")
     }
 
     private var vehicleSwitcher: some View {
@@ -99,4 +134,5 @@ struct CarHomeView: View {
 #Preview {
     CarHomeView()
         .environmentObject(GarageStore())
+        .environmentObject(AuthStore())
 }
