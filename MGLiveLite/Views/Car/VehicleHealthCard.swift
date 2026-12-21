@@ -67,19 +67,23 @@ struct VehicleHealthCard: View {
                         .font(.mg(12, .medium))
                         .foregroundStyle(Theme.inkSecondary)
                     Spacer()
-                    Text("剩余 \(v.maintenanceRemainingKm.formatted()) km / \(v.maintenanceRemainingDays) 天")
-                        .font(.digits(12, .semibold))
-                        .foregroundStyle(Theme.ink)
+                    Text(v.hasMaintenanceData
+                         ? "剩余 \(v.maintenanceRemainingKm.formatted()) km / \(v.maintenanceRemainingDays) 天"
+                         : "真实接口未提供保养数据")
+                        .font(v.hasMaintenanceData ? .digits(12, .semibold) : .mg(11))
+                        .foregroundStyle(v.hasMaintenanceData ? Theme.ink : Theme.tertiary)
                 }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color(hex: 0xF1F3F6))
-                        Capsule()
-                            .fill(Theme.accent)
-                            .frame(width: max(6, geo.size.width * CGFloat(v.maintenanceProgress)))
+                if v.hasMaintenanceData {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color(hex: 0xF1F3F6))
+                            Capsule()
+                                .fill(Theme.accent)
+                                .frame(width: max(6, geo.size.width * CGFloat(v.maintenanceProgress)))
+                        }
                     }
+                    .frame(height: 6)
                 }
-                .frame(height: 6)
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(hex: 0xFAFBFC)))
@@ -88,13 +92,13 @@ struct VehicleHealthCard: View {
     }
 
     private func tireCell(title: String, value: Double) -> some View {
-        let warn = !Vehicle.normalTireRange.contains(value)
+        let warn = value > 0 && !Vehicle.normalTireRange.contains(value)
         return VStack(spacing: 3) {
             Text(title)
                 .font(.mg(10))
                 .foregroundStyle(Theme.tertiary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(String(format: "%.1f", value))
+                Text(value > 0 ? String(format: "%.1f", value) : "--")
                     .font(.digits(17, .bold))
                     .foregroundStyle(warn ? Theme.amber : Theme.ink)
                 Text("bar")

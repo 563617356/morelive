@@ -7,6 +7,7 @@ struct AccountSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showLogoutConfirm = false
+    @State private var showLiveConnect = false
 
     var body: some View {
         NavigationStack {
@@ -15,6 +16,7 @@ struct AccountSheet: View {
                     if let session = auth.session {
                         profileCard(session)
                         infoCard(session)
+                        sourceCard
                         logoutButton
                         footnote
                     } else {
@@ -41,6 +43,11 @@ struct AccountSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showLiveConnect) {
+            LiveConnectSheet()
+                .environmentObject(store)
+                .environmentObject(auth)
+        }
         .confirmationDialog("退出登录", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) { performLogout() }
             Button("取消", role: .cancel) {}
@@ -73,7 +80,12 @@ struct AccountSheet: View {
                     .font(.digits(14, .medium))
                     .foregroundStyle(Theme.inkSecondary)
 
-                Pill(text: "本地 Mock 会话", icon: "checkmark.shield.fill", tint: Theme.green, background: Theme.greenSoft)
+                Pill(
+                    text: store.dataSource == .live ? "真实网关会话" : "本地 Mock 会话",
+                    icon: "checkmark.shield.fill",
+                    tint: Theme.green,
+                    background: Theme.greenSoft
+                )
             }
 
             Spacer(minLength: 0)
@@ -93,7 +105,7 @@ struct AccountSheet: View {
             divider
             infoRow(icon: "car.2.fill", title: "已绑定车辆", value: "\(store.vehicles.count) 台")
             divider
-            infoRow(icon: "externaldrive.fill", title: "数据来源", value: "本地演示数据")
+            infoRow(icon: "externaldrive.fill", title: "数据来源", value: store.dataSource == .live ? "真实接口 mp.ebanma.com" : "本地演示数据")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -140,6 +152,108 @@ struct AccountSheet: View {
                 .minimumScaleFactor(0.85)
         }
         .padding(.vertical, 13)
+    }
+
+    // MARK: 数据源（Mock / 真实网关）
+
+    private var sourceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                SectionHeader(
+                    title: "数据来源",
+                    subtitle: store.dataSource == .live ? "真实网关 mp.ebanma.com/app-mp/" : "本地演示数据（不联网）"
+                )
+                Pill(
+                    text: store.dataSource == .live ? "实时" : "Mock",
+                    icon: store.dataSource == .live ? "dot.radiowaves.left.and.right" : "shippingbox.fill",
+                    tint: store.dataSource == .live ? Theme.green : Theme.inkSecondary,
+                    background: store.dataSource == .live ? Theme.greenSoft : Color(hex: 0xF1F3F6)
+                )
+            }
+
+            if store.dataSource == .live, let config = store.liveConfig {
+                VStack(spacing: 0) {
+                    infoRow(icon: "key.fill", title: "Token", value: config.maskedToken)
+                    divider
+                    infoRow(icon: "person.crop.circle", title: "userId", value: config.maskedUserId)
+                    divider
+                    infoRow(icon: "clock.arrow.circlepath", title: "最近同步", value: store.liveState.lastLoaded.map { MGTimestamp.detail($0) } ?? "—")
+                }
+
+                HStack(spacing: 8) {
+                    smallButton("立即同步", icon: "arrow.clockwise", tint: Theme.ink) {
+                        Task { await store.refreshLive() }
+                    }
+                    smallButton("切回本地演示", icon: "arrow.uturn.backward", tint: Theme.ink) {
+                        store.switchToMock()
+                    }
+                }
+
+                Button {
+                    store.disconnectLive()
+                } label: {
+                    Text("断开真实账号并清除 Token")
+                        .font(.mg(12, .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accentSoft))
+                }
+                .buttonStyle(PressableCardButtonStyle())
+            } else {
+                Text("当前为本地 Mock 数据。粘贴抓包得到的 token / userId 即可连接真实网关，展示真实车况与消息。")
+                    .font(.mg(12))
+                    .foregroundStyle(Theme.inkSecondary)
+                    .lineSpacing(3)
+
+                if let error = store.liveState.errorText {
+                    ErrorPill(text: error)
+                }
+
+                Button {
+                    showLiveConnect = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "link").font(.system(size: 12, weight: .semibold))
+                        Text("连接真实账号（粘贴 Token）").font(.mg(13, .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.accent))
+                }
+                .buttonStyle(PressableCardButtonStyle())
+
+                if store.liveConfig != nil {
+                    Button {
+                        Task { await store.switchToLive() }
+                    } label: {
+                        Text("切回真实接口（已保存 Token）")
+                            .font(.mg(12, .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xF1F3F6)))
+                    }
+                    .buttonStyle(PressableCardButtonStyle())
+                }
+            }
+        }
+        .mgCard(padding: 16)
+    }
+
+    private func smallButton(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                Text(title).font(.mg(12, .semibold))
+            }
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xF1F3F6)))
+        }
+        .buttonStyle(PressableCardButtonStyle())
     }
 
     // MARK: 退出登录

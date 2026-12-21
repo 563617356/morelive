@@ -15,7 +15,7 @@ struct HealthItem: Identifiable {
 }
 
 /// 车辆状态模型（对应原包 `vp/1.1/getVehicleStatus`、`car/vehicle/getEntireCarInfo` 的字段集合，这里做精简）
-struct Vehicle: Identifiable, Equatable {
+struct Vehicle: Identifiable, Equatable, Codable {
     // 身份
     let id: UUID = UUID()
     var nickname: String = ""
@@ -84,12 +84,16 @@ extension Vehicle {
     var lockStateText: String { isLocked ? "已上锁" : "已解锁" }
     var windowStateText: String { windowsClosed ? "已关闭" : "未关闭" }
 
+    /// 是否是真实接口数据（没有保养数据）
+    var hasMaintenanceData: Bool { maintenanceRemainingKm >= 0 && maintenanceRemainingDays >= 0 }
+
     var tiresNormal: Bool {
-        tirePressures.allSatisfy { Vehicle.normalTireRange.contains($0) }
+        // 0 表示接口未上报，不参与判断
+        tirePressures.allSatisfy { $0 <= 0 || Vehicle.normalTireRange.contains($0) }
     }
 
     var tireWarningIndex: Int? {
-        tirePressures.firstIndex { !Vehicle.normalTireRange.contains($0) }
+        tirePressures.firstIndex { $0 > 0 && !Vehicle.normalTireRange.contains($0) }
     }
 
     /// 充电中心 3D 电池包资源名（10% 一档，四舍五入）
@@ -99,11 +103,21 @@ extension Vehicle {
     }
 
     var healthItems: [HealthItem] {
-        var items: [HealthItem] = [
-            HealthItem(title: "动力电池", subtitle: "SOH 97% · 温度正常", icon: "bolt.fill", isWarning: false),
-            HealthItem(title: "驱动电机", subtitle: "运行参数正常", icon: "gearshape.fill", isWarning: false),
-            HealthItem(title: "制动系统", subtitle: "制动液位正常", icon: "octagon.fill", isWarning: false)
-        ]
+        var items: [HealthItem] = []
+        if hasMaintenanceData {
+            items = [
+                HealthItem(title: "动力电池", subtitle: "SOH 97% · 温度正常", icon: "bolt.fill", isWarning: false),
+                HealthItem(title: "驱动电机", subtitle: "运行参数正常", icon: "gearshape.fill", isWarning: false),
+                HealthItem(title: "制动系统", subtitle: "制动液位正常", icon: "octagon.fill", isWarning: false)
+            ]
+        } else {
+            // 真实接口（getVehicleStatus）没有 SOH / 制动液等数据，只用真实字段拼装
+            items = [
+                HealthItem(title: "动力电池", subtitle: "电量 \(soc)% · 续航 \(rangeKm) km", icon: "bolt.fill", isWarning: false),
+                HealthItem(title: "12V 蓄电池", subtitle: String(format: "%.1f V", batteryVoltage), icon: "battery.75", isWarning: batteryVoltage > 0 && batteryVoltage < 11.8),
+                HealthItem(title: "车辆总线", subtitle: isOnline ? "can_bus 上报正常" : "未上报 / 车辆离线", icon: "gearshape.fill", isWarning: !isOnline)
+            ]
+        }
         if let index = tireWarningIndex {
             let value = String(format: "%.1f", tirePressures[index])
             items.append(HealthItem(title: "轮胎", subtitle: "\(Vehicle.tirePositions[index]) \(value) bar 偏低", icon: "target", isWarning: true))
@@ -115,6 +129,7 @@ extension Vehicle {
 
     /// 距上次保养已行驶占比（假设保养周期 10000 km）
     var maintenanceProgress: Double {
+        guard hasMaintenanceData else { return 0 }
         let used = 1.0 - Double(maintenanceRemainingKm) / 10000.0
         return max(0, min(1, used))
     }

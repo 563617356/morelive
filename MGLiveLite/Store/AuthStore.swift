@@ -65,6 +65,19 @@ final class AuthStore: ObservableObject {
         defaults.removeObject(forKey: Self.sessionKey)
     }
 
+    /// 真实网关 token 校验通过后建立会话（token 本身由 GarageStore 单独保存在本机，不写进 UserSession；退出时一并清除）
+    func loginAsLiveUser(userId: String) {
+        let newSession = UserSession(
+            id: UUID(),
+            phone: userId,
+            nickname: "MG 车主",
+            token: "",
+            loginMethod: .liveToken,
+            loginAt: Date()
+        )
+        persist(newSession)
+    }
+
     /// 回到前台时校验会话是否过期（Mock 有效期为 7 天）
     func validateSession() {
         guard let current = session, current.isExpired else { return }
@@ -77,7 +90,10 @@ final class AuthStore: ObservableObject {
         if let data = try? JSONEncoder().encode(newSession) {
             defaults.set(data, forKey: Self.sessionKey)
         }
-        defaults.set(newSession.phone, forKey: Self.lastPhoneKey)
+        // 只回填 11 位手机号；真实网关登录时 phone 存的是 userId
+        if newSession.phone.count == 11 {
+            defaults.set(newSession.phone, forKey: Self.lastPhoneKey)
+        }
         session = newSession
     }
 }

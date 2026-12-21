@@ -36,6 +36,12 @@ private struct MainTabView: View {
                     .tag(GarageStore.Tab.messages)
             }
             .tint(Theme.accent)
+            .task {
+                // 真实接口模式下进入主界面时自动同步一次（Mock 模式不联网）
+                if store.dataSource == .live {
+                    await store.refreshLive()
+                }
+            }
 
             if let execution = store.execution {
                 CommandHUD(execution: execution)

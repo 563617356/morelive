@@ -52,6 +52,45 @@ struct CommandExecution: Identifiable {
     }
 }
 
+// MARK: - 数据源
+
+/// 数据来源：本地演示（Mock）或真实网关（mp.ebanma.com）。
+enum DataSource: String, Codable {
+    case mock
+    case live
+}
+
+/// 真实接口的同步状态
+enum LiveState: Equatable {
+    case idle
+    case loading
+    case loaded(Date)
+    case failed(String)
+
+    var isLoading: Bool {
+        if case .loading = self { return true }
+        return false
+    }
+
+    var lastLoaded: Date? {
+        if case .loaded(let date) = self { return date }
+        return nil
+    }
+
+    var errorText: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+}
+
+/// 真实数据的本地快照：冷启动 / 离线时先展示上一次的真实车况与消息，随后再刷新
+private struct LiveSnapshot: Codable {
+    let vehicles: [Vehicle]
+    let messages: [VehicleMessage]
+    let accountNote: String?
+    let savedAt: Date
+}
+
 // MARK: - GarageStore
 
 /// 本地 Mock 状态仓库：车辆、消息、车控指令模拟、充电进度模拟。
@@ -69,7 +108,22 @@ final class GarageStore: ObservableObject {
     @Published var messages: [VehicleMessage]
     @Published var execution: CommandExecution?
 
+    // MARK: 真实接口（Live）
+    /// 当前数据来源
+    @Published private(set) var dataSource: DataSource = .mock
+    /// 真实网关配置（token / userId / VIN），只保存在本机 UserDefaults
+    @Published private(set) var liveConfig: LiveConfig?
+    /// 真实接口同步状态
+    @Published private(set) var liveState: LiveState = .idle
+    /// 账号限制提示（例如：授权用户无车控权限）
+    @Published private(set) var liveAccountNote: String?
+
     private var chargeTimer: Timer?
+    private let defaults = UserDefaults.standard
+
+    private static let configKey = "mglive.live.config.v1"
+    private static let sourceKey = "mglive.live.source.v1"
+    private static let snapshotKey = "mglive.live.snapshot.v1"
 
     // MARK: 初始化
 
@@ -112,13 +166,21 @@ final class GarageStore: ObservableObject {
         self.vehicles = [v1, v2]
         self.selectedVehicleID = v1.id
         self.messages = GarageStore.seedMessages(vehicles: [v1, v2])
+        loadPersistedLive()
     }
 
-    /// 退出登录时调用：停止计时器、清空执行中指令、恢复初始演示数据，避免上一位账号的车辆状态残留
+    /// 退出登录时调用：清除真实网关配置与快照、停止计时器、清空执行中指令，恢复初始演示数据，避免上一位账号的车辆状态残留
     func reset() {
         stopChargeTicker()
         execution = nil
         selectedTab = .car
+        defaults.removeObject(forKey: Self.configKey)
+        defaults.removeObject(forKey: Self.sourceKey)
+        defaults.removeObject(forKey: Self.snapshotKey)
+        dataSource = .mock
+        liveConfig = nil
+        liveState = .idle
+        liveAccountNote = nil
         let fresh = GarageStore()
         vehicles = fresh.vehicles
         selectedVehicleID = fresh.selectedVehicleID
@@ -142,6 +204,255 @@ final class GarageStore: ObservableObject {
         execution = nil
         selectedVehicleID = id
         if vehicle.isCharging { startChargeTicker() }
+    }
+
+    // MARK: - 真实接口（Live）
+
+    var isLive: Bool { dataSource == .live }
+
+    /// 连接真实网关：校验 token 并拉取车辆 + 车况 + 消息，全部成功后再切到 Live 数据源（失败时抛错，界面保持不变）
+    func connectLive(_ config: LiveConfig) async throws {
+        liveState = .loading
+        do {
+            let snapshot = try await Self.fetchLiveSnapshot(config: config)
+            applyLive(snapshot, config: config)
+        } catch {
+            liveState = dataSource == .live ? .failed(error.localizedDescription) : .idle
+            throw error
+        }
+    }
+
+    /// 刷新真实数据（下拉刷新 / 重试 / 进入主界面时调用）
+    func refreshLive() async {
+        guard let config = liveConfig else { return }
+        liveState = .loading
+        do {
+            let snapshot = try await Self.fetchLiveSnapshot(config: config)
+            applyLive(snapshot, config: config)
+        } catch {
+            liveState = .failed(error.localizedDescription)
+        }
+    }
+
+    /// 切回本地演示（保留已保存的 token，方便一键切回真实接口）
+    func switchToMock() {
+        stopChargeTicker()
+        execution = nil
+        defaults.set(DataSource.mock.rawValue, forKey: Self.sourceKey)
+        let fresh = GarageStore()
+        vehicles = fresh.vehicles
+        selectedVehicleID = fresh.selectedVehicleID
+        messages = fresh.messages
+        dataSource = .mock
+        liveState = .idle
+        liveAccountNote = nil
+    }
+
+    /// 从本地演示切回真实接口（用已保存的配置立即同步）
+    func switchToLive() async {
+        guard liveConfig != nil else { return }
+        await refreshLive()
+        if liveState.errorText == nil {
+            dataSource = .live
+            defaults.set(DataSource.live.rawValue, forKey: Self.sourceKey)
+        }
+    }
+
+    /// 断开真实账号：清除 token / 快照并回到本地演示
+    func disconnectLive() {
+        defaults.removeObject(forKey: Self.configKey)
+        defaults.removeObject(forKey: Self.snapshotKey)
+        liveConfig = nil
+        switchToMock()
+    }
+
+    private func applyLive(_ snapshot: LiveSnapshot, config: LiveConfig) {
+        let previousIndex = vehicles.firstIndex(where: { $0.id == selectedVehicleID }) ?? 0
+        vehicles = snapshot.vehicles
+        selectedVehicleID = snapshot.vehicles[min(previousIndex, snapshot.vehicles.count - 1)].id
+        messages = snapshot.messages
+        liveAccountNote = snapshot.accountNote
+        liveConfig = config
+        dataSource = .live
+        liveState = .loaded(snapshot.savedAt)
+
+        defaults.set(DataSource.live.rawValue, forKey: Self.sourceKey)
+        if let data = try? JSONEncoder().encode(config) {
+            defaults.set(data, forKey: Self.configKey)
+        }
+        if let data = try? JSONEncoder().encode(snapshot) {
+            defaults.set(data, forKey: Self.snapshotKey)
+        }
+    }
+
+    /// 冷启动恢复：读取本机保存的 token 与上次的真实快照（随后界面会再触发一次刷新）
+    private func loadPersistedLive() {
+        if let data = defaults.data(forKey: Self.configKey),
+           let config = try? JSONDecoder().decode(LiveConfig.self, from: data) {
+            liveConfig = config
+        }
+        guard defaults.string(forKey: Self.sourceKey) == DataSource.live.rawValue,
+              liveConfig != nil,
+              let data = defaults.data(forKey: Self.snapshotKey),
+              let snapshot = try? JSONDecoder().decode(LiveSnapshot.self, from: data),
+              !snapshot.vehicles.isEmpty else { return }
+        vehicles = snapshot.vehicles
+        selectedVehicleID = snapshot.vehicles[0].id
+        messages = snapshot.messages
+        liveAccountNote = snapshot.accountNote
+        dataSource = .live
+        liveState = .loaded(snapshot.savedAt)
+    }
+
+    /// 拉取真实数据：已绑车辆 → 车辆详情 → 全量车况 → 消息
+    private static func fetchLiveSnapshot(config: LiveConfig) async throws -> LiveSnapshot {
+        let client = LiveAPIClient(config: config)
+        let list = try await client.boundVehicles()
+
+        var items: [(vin: String, summary: [String: Any])] = []
+        for row in list {
+            if let vin = row.mgString("vin"), !vin.isEmpty {
+                items.append((vin, row))
+            }
+        }
+        if !config.vin.isEmpty {
+            let target = config.vin.uppercased()
+            items.removeAll { $0.vin.uppercased() != target }
+            if items.isEmpty { items = [(config.vin, [:])] }
+        }
+        guard !items.isEmpty else { throw LiveError.noVehicle }
+
+        var vehicles: [Vehicle] = []
+        var notes: [String] = []
+        for item in items {
+            let info = try await client.vehicleInfo(vin: item.vin)
+            let status = try await client.vehicleStatus(vin: item.vin)
+            vehicles.append(LiveMapper.vehicle(summary: item.summary, info: info, status: status))
+            if info.mgString("relation") == "2" || item.summary.mgString("relation") == "2" {
+                let note = "当前账号是授权用户（非车主），车控类指令会被服务端以「14751 无权限」拒绝；车况与消息为真实数据。"
+                if !notes.contains(note) { notes.append(note) }
+            }
+        }
+
+        // 消息拉取失败（如分类接口 500）不影响车况展示
+        let rawMessages = (try? await client.fetchMessages(userId: config.userId)) ?? []
+        let messages = rawMessages
+            .compactMap { LiveMapper.message(from: $0) }
+            .sorted { $0.date > $1.date }
+
+        return LiveSnapshot(
+            vehicles: vehicles,
+            messages: messages,
+            accountNote: notes.isEmpty ? nil : notes.joined(separator: "\n"),
+            savedAt: Date()
+        )
+    }
+
+    /// 仅刷新车况（指令下发后调用），并同步更新快照
+    private func refreshLiveStatus(config: LiveConfig, vin: String) async throws {
+        let client = LiveAPIClient(config: config)
+        let status = try await client.vehicleStatus(vin: vin)
+        guard let index = vehicles.firstIndex(where: { $0.vin == vin }) else { return }
+        vehicles[index] = LiveMapper.apply(status: status, to: vehicles[index])
+        if let data = try? JSONEncoder().encode(LiveSnapshot(vehicles: vehicles, messages: messages, accountNote: liveAccountNote, savedAt: Date())) {
+            defaults.set(data, forKey: Self.snapshotKey)
+        }
+    }
+
+    /// 真实网关下的指令路径；返回 nil 表示复刻版尚未接入（不谎报成功）
+    private static func liveCommandPath(for action: CarAction, vehicle: Vehicle) -> String? {
+        switch action {
+        case .toggleLock:
+            return vehicle.isLocked ? "vp/1.1/requestUnlockVehicle" : "vp/1.1/requestLock"
+        case .findCar:
+            return "vp/1.1/requestFindVehicle"
+        case .toggleAC:
+            return vehicle.acOn ? "vp/1.1/requestTurnOffAc" : "vp/1.1/requestTurnOnAc"
+        case .toggleTrunk:
+            return vehicle.trunkClosed ? "vp/1.1/requestUnlockBoot" : nil
+        case .toggleWindows:
+            return vehicle.windowsClosed ? "vp/1.1/requestOpenWindow" : "vp/1.1/requestCloseWindow"
+        case .toggleSeatHeating:
+            return vehicle.seatHeatingLevel > 0 ? "vp/1.1/requestStopHeatedSeat" : "vp/1.1/requestHeatedSeat"
+        case .toggleSteeringHeating:
+            return vehicle.steeringHeating ? "vp/1.0/requestTurnOffHeatedSteeringControl" : "vp/1.0/requestTurnOnHeatedSteeringControl"
+        case .toggleSentinel, .startCharging, .stopCharging, .refreshStatus:
+            return nil
+        }
+    }
+
+    private func sendLive(_ action: CarAction) {
+        guard let config = liveConfig else { return }
+        let v = vehicle
+        let actionTitle = title(for: action)
+        let execID = UUID()
+
+        if action == .refreshStatus {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                execution = CommandExecution(id: execID, title: actionTitle, icon: action.icon, phase: .sending, detail: "正在向车辆请求最新状态…")
+            }
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let client = LiveAPIClient(config: config)
+                    try await client.requestVehicleStatus(vin: v.vin)
+                    // 车端上报需要几秒，稍等后重新拉取全量状态
+                    try? await Task.sleep(nanoseconds: 1_800_000_000)
+                    try await self.refreshLiveStatus(config: config, vin: v.vin)
+                    self.finishLive(execID: execID, title: actionTitle, icon: action.icon, ok: true, detail: "车辆状态已更新 · \(MGTimestamp.hm.string(from: Date()))")
+                } catch {
+                    self.finishLive(execID: execID, title: actionTitle, icon: action.icon, ok: false, detail: error.localizedDescription)
+                }
+            }
+            return
+        }
+
+        guard let path = Self.liveCommandPath(for: action, vehicle: v) else {
+            let detail: String
+            if action == .startCharging || action == .stopCharging {
+                detail = "复刻版暂未接入真实充电控制（charge/1.0/chargeControl 参数未验证），当前仅真实展示充电状态。"
+            } else if action == .toggleSentinel {
+                detail = "该账号没有哨兵模式权限（vp/1.0/getSentinelStatus 返回 14751），无法读取或控制哨兵状态。"
+            } else {
+                detail = "复刻版尚未接入「\(actionTitle)」的真实指令，当前仅真实展示车况与消息。"
+            }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                execution = CommandExecution(id: execID, title: actionTitle, icon: action.icon, phase: .failure, detail: detail)
+            }
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 3_200_000_000)
+                guard let self, self.execution?.id == execID else { return }
+                withAnimation(.easeOut(duration: 0.2)) { self.execution = nil }
+            }
+            return
+        }
+
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+            execution = CommandExecution(id: execID, title: actionTitle, icon: action.icon, phase: .sending, detail: "正在向车辆发送指令…")
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let client = LiveAPIClient(config: config)
+                try await client.sendCommand(path, vin: v.vin)
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
+                try await self.refreshLiveStatus(config: config, vin: v.vin)
+                self.finishLive(execID: execID, title: actionTitle, icon: action.icon, ok: true, detail: "指令已下发，车辆状态已刷新")
+            } catch {
+                self.finishLive(execID: execID, title: actionTitle, icon: action.icon, ok: false, detail: error.localizedDescription)
+            }
+        }
+    }
+
+    private func finishLive(execID: UUID, title: String, icon: String, ok: Bool, detail: String) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+            execution = CommandExecution(id: execID, title: title, icon: icon, phase: ok ? .success : .failure, detail: detail)
+        }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            guard let self, self.execution?.id == execID else { return }
+            withAnimation(.easeOut(duration: 0.2)) { self.execution = nil }
+        }
     }
 
     // MARK: 未读数
@@ -205,6 +516,12 @@ final class GarageStore: ObservableObject {
     /// 发送一条远程指令：先 sending，再串行结算（成功/失败），最后自动收起
     func send(_ action: CarAction) {
         guard execution == nil else { return }
+
+        // 真实网关：走真实指令接口，由服务端决定成功或拒绝
+        if dataSource == .live {
+            sendLive(action)
+            return
+        }
 
         if !vehicle.isOnline {
             let execID = UUID()
@@ -421,6 +738,8 @@ final class GarageStore: ObservableObject {
     // MARK: 充电模拟
 
     func setChargeLimit(_ limit: Int) {
+        // 真实接口下充电上限仅展示，不做本地模拟
+        guard dataSource == .mock else { return }
         var v = vehicle
         v.chargeLimit = max(50, min(100, limit))
         if v.isCharging {

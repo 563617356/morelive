@@ -227,7 +227,7 @@ struct VehicleStatusView: View {
             Divider().overlay(Theme.line)
             infoRow("满电续航", "\(v.fullRangeKm) km")
             Divider().overlay(Theme.line)
-            infoRow("充电上限", "\(v.chargeLimit)%")
+            infoRow("充电上限", store.dataSource == .live ? "未接入" : "\(v.chargeLimit)%")
         }
         .mgCard(padding: 16)
     }
@@ -254,8 +254,10 @@ struct VehicleStatusView: View {
         guard !refreshing, store.execution == nil else { return }
         refreshing = true
         store.send(.refreshStatus)
+        // 真实接口需要等车端上报后重新拉取，耗时更长
+        let nanoseconds: UInt64 = store.dataSource == .live ? 3_800_000_000 : 1_200_000_000
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            try? await Task.sleep(nanoseconds: nanoseconds)
             refreshing = false
         }
     }

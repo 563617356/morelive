@@ -13,10 +13,10 @@ for base, _, names in os.walk(SRC):
 
 for path in sorted(files):
     text = open(path, encoding='utf-8').read()
-    # 去掉字符串与注释后配平
-    stripped = re.sub(r'//.*', '', text)
+    # 去掉字符串与注释后配平（先去掉字符串，避免 "https://..." 里的 // 被当成注释截断）
+    stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
     stripped = re.sub(r'/\*.*?\*/', '', stripped, flags=re.S)
-    stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', stripped)
+    stripped = re.sub(r'//.*', '', stripped)
     for a, b, label in [('{', '}', 'curly'), ('(', ')', 'paren'), ('[', ']', 'bracket')]:
         if stripped.count(a) != stripped.count(b):
             problems.append(f'{os.path.relpath(path, ROOT)}: {label} unbalanced {a}={stripped.count(a)} {b}={stripped.count(b)}')

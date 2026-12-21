@@ -61,7 +61,20 @@ struct LoginView: View {
 
     @State private var step: Step = .oneClick
     @State private var agreed = false
-    @State private var doc: AgreementDoc?
+    @State private var activeSheet: ActiveSheet?
+
+    /// 同一时间只允许一个弹层（协议文档 / 连接真实账号），避免多个 .sheet 互相覆盖
+    private enum ActiveSheet: Identifiable {
+        case doc(AgreementDoc)
+        case live
+
+        var id: String {
+            switch self {
+            case .doc(let doc): return "doc-\(doc.rawValue)"
+            case .live: return "live"
+            }
+        }
+    }
 
     enum Step: Equatable {
         case oneClick
@@ -81,7 +94,8 @@ struct LoginView: View {
                     onOtherPhone: {
                         withAnimation(.easeInOut(duration: 0.24)) { step = .phone }
                     },
-                    onOpenDoc: { doc = $0 }
+                    onOpenDoc: { activeSheet = .doc($0) },
+                    onLiveConnect: { activeSheet = .live }
                 )
                 .transition(.opacity)
                 .zIndex(0)
@@ -91,13 +105,20 @@ struct LoginView: View {
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.24)) { step = .oneClick }
                     },
-                    onOpenDoc: { doc = $0 }
+                    onOpenDoc: { activeSheet = .doc($0) }
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
                 .zIndex(1)
             }
         }
-        .sheet(item: $doc) { AgreementSheet(doc: $0) }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .doc(let doc):
+                AgreementSheet(doc: doc)
+            case .live:
+                LiveConnectSheet()
+            }
+        }
     }
 }
 
@@ -108,6 +129,7 @@ private struct OneClickLoginView: View {
     @Binding var agreed: Bool
     let onOtherPhone: () -> Void
     let onOpenDoc: (AgreementDoc) -> Void
+    let onLiveConnect: () -> Void
 
     @State private var errorMessage: String?
     @State private var errorTask: Task<Void, Never>?
@@ -232,6 +254,21 @@ private struct OneClickLoginView: View {
                 .foregroundStyle(Theme.ink)
                 .padding(.vertical, 6)
                 .padding(.horizontal, 10)
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onLiveConnect) {
+                HStack(spacing: 5) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("已抓取 Token？连接真实账号")
+                        .font(.mg(12, .semibold))
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Color.white.opacity(0.72)))
+                .overlay(Capsule().stroke(Theme.accent.opacity(0.25), lineWidth: 0.8))
             }
             .buttonStyle(.plain)
 

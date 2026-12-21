@@ -15,6 +15,9 @@ struct CarHomeView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 14) {
                         header
+                        if store.dataSource == .live {
+                            LiveStatusBanner()
+                        }
                         VehicleHeroCard(vehicle: store.vehicle)
                         StatusStrip(vehicle: store.vehicle) {
                             showStatus = true
@@ -28,6 +31,12 @@ struct CarHomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 28)
+                }
+                .refreshable {
+                    // 仅真实接口模式下支持下拉刷新；Mock 模式保持本地演示
+                    if store.dataSource == .live {
+                        await store.refreshLive()
+                    }
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -63,10 +72,11 @@ struct CarHomeView: View {
     }
 
     private var headerSubtitle: String {
+        let source = store.dataSource == .live ? "真实接口" : "本地演示数据"
         if let session = auth.session {
-            return "\(store.vehicles.count) 台已绑定车辆 · \(session.maskedPhone)"
+            return "\(store.vehicles.count) 台已绑定车辆 · \(session.maskedPhone) · \(source)"
         }
-        return "\(store.vehicles.count) 台已绑定车辆"
+        return "\(store.vehicles.count) 台已绑定车辆 · \(source)"
     }
 
     private var accountButton: some View {
@@ -122,12 +132,59 @@ struct CarHomeView: View {
             Text("已精简：仅保留爱车与消息 · 无商城 / 服务 / 发现 / 广告")
                 .font(.mg(11))
                 .foregroundStyle(Theme.tertiary)
-            Text("Mock 数据 · 更新于 \(MGTimestamp.detail(store.vehicle.lastUpdated))")
+            Text(store.dataSource == .live
+                 ? "真实接口 mp.ebanma.com · 更新于 \(MGTimestamp.detail(store.vehicle.lastUpdated))"
+                 : "Mock 数据 · 更新于 \(MGTimestamp.detail(store.vehicle.lastUpdated))")
                 .font(.mg(11))
                 .foregroundStyle(Theme.tertiary)
         }
         .multilineTextAlignment(.center)
         .padding(.top, 6)
+    }
+}
+
+/// 真实接口状态条：同步中 / 同步失败（可重试）/ 账号限制提示（如授权用户无车控权限）
+private struct LiveStatusBanner: View {
+    @EnvironmentObject private var store: GarageStore
+
+    var body: some View {
+        Group {
+            if store.liveState.isLoading {
+                banner(icon: "arrow.triangle.2.circlepath", tint: Theme.inkSecondary, soft: Color(hex: 0xF1F3F6),
+                       text: "正在同步真实车况…", actionTitle: nil, action: nil)
+            } else if let error = store.liveState.errorText {
+                banner(icon: "wifi.exclamationmark", tint: Theme.accent, soft: Theme.accentSoft,
+                       text: "真实接口同步失败：\(error)", actionTitle: "重试",
+                       action: { Task { await store.refreshLive() } })
+            } else if let note = store.liveAccountNote {
+                banner(icon: "info.circle.fill", tint: Theme.amber, soft: Theme.amberSoft,
+                       text: note, actionTitle: nil, action: nil)
+            }
+        }
+    }
+
+    private func banner(icon: String, tint: Color, soft: Color, text: String, actionTitle: String?, action: (() -> Void)?) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(tint)
+                .padding(.top, 1)
+            Text(text)
+                .font(.mg(11, .medium))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.mg(12, .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(soft))
     }
 }
 

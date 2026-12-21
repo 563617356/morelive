@@ -5,6 +5,7 @@ import Foundation
 enum LoginMethod: String, Codable {
     case sms = "短信验证码登录"
     case oneClick = "本机号码一键登录"
+    case liveToken = "真实网关 Token"
 }
 
 // MARK: - 登录会话
@@ -19,9 +20,9 @@ struct UserSession: Codable, Equatable, Identifiable {
     let loginMethod: LoginMethod
     let loginAt: Date
 
-    /// 脱敏手机号：138****8000
+    /// 脱敏展示：138****8000；真实网关登录时 phone 存的是 userId（14 位数字 → 前 3 后 4）
     var maskedPhone: String {
-        guard phone.count == 11 else { return phone }
+        guard phone.count >= 8 else { return phone }
         return "\(phone.prefix(3))****\(phone.suffix(4))"
     }
 

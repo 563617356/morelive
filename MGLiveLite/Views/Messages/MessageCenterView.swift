@@ -21,6 +21,11 @@ struct MessageCenterView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 28)
                 }
+                .refreshable {
+                    if store.dataSource == .live {
+                        await store.refreshLive()
+                    }
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in
@@ -163,7 +168,9 @@ struct MessageCenterView: View {
     }
 
     private var footerNote: some View {
-        Text("已移除商城 / 服务 / 发现 / 广告相关消息 · 仅保留爱车与系统通知")
+        Text(store.dataSource == .live
+             ? "消息来自真实网关 msg/1.1/queryMsgV3 · 已读状态仅在本机记录"
+             : "已移除商城 / 服务 / 发现 / 广告相关消息 · 仅保留爱车与系统通知")
             .font(.mg(11))
             .foregroundStyle(Theme.tertiary)
             .frame(maxWidth: .infinity)

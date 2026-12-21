@@ -2,7 +2,7 @@
 
 从逆向出的 **MG Live 2.3.1**（`com.saicmotor.mgapp`）重新复刻的精简版 iOS App：**先登录，再只保留「爱车」与它的一切消息**，去掉商城、服务、发现（社区 / 直播 / 资讯）以及全部广告位。
 
-- 技术栈：SwiftUI（iOS 16+）、Swift 5、XcodeGen、本地 Mock 数据（含 Mock 鉴权）
+- 技术栈：SwiftUI（iOS 16+）、Swift 5、XcodeGen、本地 Mock 数据（含 Mock 鉴权）；**可选真实网关（Live）**——粘贴抓包得到的 token 即可读取真实车况与真实消息
 - 视觉来源：品牌红 `#F94239`（取自原包 Tab Lottie）、MiSans / Saira 字体（原包内置）、白色车身图与 3D 电池包图（原包 Flutter 充电中心资源）、消息空状态插画（原包 Flutter 消息提醒资源）、登录页渐变背景与紫色 MG07 主视觉（原包 `MGLoginModule.bundle`）
 - 当前状态：GitHub Actions（macOS 15 + Xcode 16.4）云编译通过，模拟器与真机无签名构建均成功，产物见下方下载链接。
 
@@ -12,8 +12,8 @@
 
 | | 内容 |
 |---|---|
-| ✅ 保留 | **登录 / 账号**：未登录先进入登录页（一键登录主页面 + 手机号验证码登录两段式），协议勾选与《用户协议》《隐私政策》弹窗；登录态持久化（UserDefaults，7 天有效），爱车页右上角头像进入「账号」面板查看登录方式 / 时间 / 有效期 / 绑定车辆并退出登录；退出即重置演示车控与消息 |
-| ✅ 保留 | **爱车**：车辆主视觉（续航 / 电量 / 车锁 / 充电状态）、车身状态条、远程车控（8 项）、充电中心（上限 / 开始停止 / 进度模拟）、车辆健康（部件状态 + 胎压 + 保养提醒）、最近消息、车辆状态详情 Sheet（车身 / 舒适安全 / 胎压 / 车辆信息 / 刷新）、双车辆切换 |
+| ✅ 保留 | **登录 / 账号**：未登录先进入登录页（一键登录主页面 + 手机号验证码登录两段式），协议勾选与《用户协议》《隐私政策》弹窗；**「已抓取 Token？连接真实账号」入口**（粘贴 token / userId / 可选 VIN，校验通过后加载真实车况与消息）；登录态持久化（UserDefaults，7 天有效），爱车页右上角头像进入「账号」面板查看登录方式 / 时间 / 有效期 / 绑定车辆、切换数据来源（Mock ⇄ 真实接口）并退出登录；退出即清除 Token 与演示车控状态 |
+| ✅ 保留 | **爱车**：车辆主视觉（续航 / 电量 / 车锁 / 充电状态）、车身状态条、远程车控（8 项）、充电中心（上限 / 开始停止 / 进度模拟）、车辆健康（部件状态 + 胎压 + 保养提醒）、最近消息、车辆状态详情 Sheet（车身 / 舒适安全 / 胎压 / 车辆信息 / 刷新）、双车辆切换；**真实模式下**：下拉刷新、同步状态条、账号限制提示（如「授权用户无车控权限」）、真实车控指令（由服务端决定成功或拒绝） |
 | ✅ 保留 | **消息**：仅爱车消息（车辆告警 / 远程车控 / 充电提醒 / 保养提醒 / 系统升级 OTA / 哨兵模式）+ 系统通知（账号安全 / 系统通知）；分类筛选（全部 / 车辆 / 系统）、未读角标、全部已读、按时间分组（今天 / 昨天 / 近 7 天 / 更早）、消息详情（进入即已读） |
 | ❌ 移除 | 商城 / 积分 / 优惠券 / 订单 / 商品支付（vmall、pmall、ebanma 商城、支付宝/微信/银联支付 SDK） |
 | ❌ 移除 | 服务（服务网点、保养预约、维修、道路救援、试驾、充电站地图）与发现（社区、圈子、资讯、直播、视频、话题、排行榜） |
@@ -56,6 +56,7 @@ mglive-lite/
 ├── project.yml                 # XcodeGen 工程描述
 ├── README.md
 ├── preview/preview.html        # HTML 静态 UI 预览（登录 ×2 + 爱车 / 消息 / 状态+HUD）
+├── docs/LIVE_API.md            # 真实网关协议说明（脱敏，无任何 token / 密钥）
 ├── tools/
 │   ├── prepare_assets.py       # 从原 IPA 提取车身图、电池包图、消息空状态图、登录页背景/主视觉、字体
 │   ├── make_icon.py            # 生成 1024 App 图标
@@ -70,14 +71,19 @@ mglive-lite/
     │   ├── Vehicle.swift       # 车辆状态模型 + 派生状态（续航、健康项、胎压告警）
     │   ├── VehicleMessage.swift# 消息模型、8 种消息类型、分类
     │   └── UserSession.swift   # 登录会话模型（脱敏手机号、登录方式、有效期）
-    ├── Services/AuthService.swift # 鉴权协议 + MockAuthService（验证码 123456 / 一键登录）
+    ├── Services/
+    │   ├── AuthService.swift   # 鉴权协议 + MockAuthService（验证码 123456 / 一键登录）
+    │   ├── LiveConfig.swift    # 真实网关配置（token / userId / VIN），只存本机
+    │   ├── LiveAPIClient.swift # 真实网关客户端（GET/POST data=JSON、token 头、err_resp 解析）
+    │   └── LiveMapper.swift    # 真实响应 → Vehicle / VehicleMessage 字段映射
     ├── Store/
-    │   ├── AuthStore.swift     # 登录态仓库：一键登录 / 验证码登录 / 退出 / 过期校验 / 持久化
-    │   └── GarageStore.swift   # Mock 仓库：双车、14 条消息种子、车控执行、充电 tick、退出重置
+    │   ├── AuthStore.swift     # 登录态仓库：一键登录 / 验证码登录 / 真实 Token 登录 / 退出 / 过期校验 / 持久化
+    │   └── GarageStore.swift   # 状态仓库：Mock 双车 + 14 条消息种子 + 车控模拟；Live 连接 / 刷新 / 快照 / 真实指令
     ├── Views/
     │   ├── Components/MGCard.swift        # 卡片 / 区块标题 / 胶囊 / 圆形图标 / 按压样式
     │   ├── Login/LoginView.swift          # 一键登录主页 + 手机号/验证码登录 + 协议弹窗 + 验证码输入框
-    │   ├── Profile/AccountSheet.swift     # 账号面板（登录信息 + 退出登录）
+    │   ├── Login/LiveConnectSheet.swift   # 连接真实账号（粘贴 token / userId / VIN）
+    │   ├── Profile/AccountSheet.swift     # 账号面板（登录信息 + 数据来源切换 + 退出登录）
     │   ├── Car/
     │   │   ├── CarHomeView.swift          # 爱车主页（头部含账号头像入口）
     │   │   ├── VehicleHeroCard.swift      # 深色主视觉卡片
@@ -117,7 +123,43 @@ mglive-lite/
 
 ---
 
-## 5. 与原包（MG Live 2.3.1）的对应关系
+## 5. 真实接口（Live，可选）
+
+复刻版默认是本地 Mock；如果你想看**自己车上的真实数据**，可以回到原版 MG Live 抓一次包，把登录 token 交给复刻版。
+
+### 5.1 怎么拿到 token / userId
+
+- **Surge / Loon / Quantumult X**：开启 HTTPS 解密 → 打开 MG Live → 退出后用短信验证码登录 → 在 `mp.ebanma.com` 下找到 `user/1.0/loginV2`（或 `quickLoginByVcodeV2`）的响应：`data.token` 即 token、`data.userId` 即 userId；任意请求头里也能看到 `token` 与 `userid`。
+- 登录页点 **「已抓取 Token？连接真实账号」** → 粘贴 token（形如 `xxxx-prod_SAIC`）与 userId（14 位数字）→「连接并登录」。
+- 已登录用户也可以在「账号」面板 →「数据来源」→「连接真实账号」进入同一面板。
+
+### 5.2 连接后会发生什么
+
+`GarageStore.connectLive` 依次调用（全部只读，不伪造签名）：
+
+| 接口 | 用途 |
+|---|---|
+| `GET user/2.0/findSimpleBoundVehicleList` | 已绑定车辆（VIN / 车型 / 车牌 / 关系） |
+| `GET user/2.0/findBoundVehicleInfo` | 车型全名、车牌、`relation`（1 车主 / 2 授权用户） |
+| `GET vp/1.2/getVehicleStatus` | 全量车况（`vehicle_value` 67 项数值 + `vehicle_state` 48 项布尔 + 位置） |
+| `GET msg/1.0/queryAllMsgV2` → `msg/1.1/queryMsgV3` | 真实消息（按分类 `msgCat` 拉取） |
+
+- 成功后写入本机 `UserDefaults`（`mglive.live.config.v1` / `mglive.live.snapshot.v1`），冷启动先展示上次快照，再自动刷新；
+- 车辆状态映射见 `Services/LiveMapper.swift`：`battery_pack_prc` 千分比 → 电量、`driving_range` → 续航、`vehicle_state.lock` → 车锁、`*_tyre_pressure`（kPa/100）→ 胎压、`vehicle_battery`（0.01V）→ 12V 电瓶、`update_time`（毫秒）→ 更新时间；
+- 消息映射：`msgTitle / msgContent / sendTime / topicCode` → 复刻版 `VehicleMessage`，按关键词归类到 8 种消息类型；
+- 真实模式下的车控指令（`GarageStore.send` → `sendLive`）：映射到 `vp/1.1/requestLock`、`requestUnlockVehicle`、`requestFindVehicle`、`requestTurnOnAc/Off`、`requestOpenWindow/CloseWindow`、`requestUnlockBoot`、`requestHeatedSeat/StopHeatedSeat`、`vp/1.0/requestTurnOn/OffHeatedSteeringControl`，**能否成功以服务端返回为准**（如授权用户会被 `14751 你无权使用车辆` 拒绝，HUD 会原样显示该错误）；
+- 尚未接入真实指令的动作（哨兵模式、开始/停止充电、充电上限）会明确提示「未接入」，不会假装成功；
+- 「账号」面板可随时 **切回本地演示** 或 **断开真实账号并清除 Token**；退出登录同样会清除 Token 与快照。
+
+### 5.3 安全与边界
+
+- Token 只保存在本机 `UserDefaults`，**不写入代码仓库、不进入构建产物**，仓库内没有任何密钥或 token；`LiveConfig` 只保存用户自己粘贴的会话凭据。
+- 已读状态在真实模式下仅记录在本机（`msg/1.0/updateReadV2` 的参数未完全确认，不做调用）。
+- 真实接口字段语义来自抓包实测，详见 [`docs/LIVE_API.md`](docs/LIVE_API.md)。
+
+---
+
+## 6. 与原包（MG Live 2.3.1）的对应关系
 
 | 复刻内容 | 原包依据 |
 |---|---|
@@ -139,19 +181,20 @@ mglive-lite/
 
 ---
 
-## 6. 后续接真实接口（可选）
+## 7. 后续扩展（可选）
 
-Mock 全部收敛在 `AuthStore` + `GarageStore` 两处，接入真实接口只需替换它们：
-
-1. 新建 `LiveAuthService: AuthService`，实现 `sendCode / login / oneClickLogin`，对接原包 `uais/1.0/quickLoginByVcodeV2`、`user/1.0/loginV2`，并按需实现 `X-App-Sign` / `X-App-Nonce` / `X-App-Timestamp` 签名（`SignSecretKey`）与 `https://mp.ebanma.com/app-mp/` 网关；
-2. 新建 `APIClient`，把 `GarageStore.vehicles / messages / send(_:) / tickCharging()` 换成网络请求 + 轮询 `vp/1.1/getVehicleStatus`；登录失效（401）时调用 `AuthStore.logout()` 即可自动回到登录页；
-3. 车辆状态卡片与登录页的 UI 无需改动。
+- **真实短信登录**：新建 `LiveAuthService: AuthService`，对接 `uais/1.0/verifyCode2Mobile`、`uais/1.0/quickLoginByVcodeV2`、`user/1.0/loginV2`，并把 `LiveConfig.token` 改为登录响应返回值；UI 不用改。
+- **未接入的指令**：在 `GarageStore.liveCommandPath` 里补路径、在 `LiveAPIClient` 补参数即可（目前哨兵与充电控制留空，避免误报成功）。
+- **已读同步**：确认 `msg/1.0/updateReadV2` 参数后，在 `GarageStore.markRead / markAllRead` 中调用。
+- **Mock 全部收敛在** `AuthStore`（鉴权）与 `GarageStore`（车况 / 消息 / 指令）两处。
 
 ---
 
-## 7. 已知限制
+## 8. 已知限制
 
 - 云编译已验证模拟器与真机编译通过（Xcode 16.4）；真机产物为**无签名 IPA**，需用 Sideloadly / 爱思助手 / AltStore 自签安装。
 - 登录为本地 Mock：不会发送真实短信，`123456` 为固定演示验证码，一键登录固定使用演示号码 `138****8000`，登录态存 UserDefaults 而非 Keychain。
+- 真实模式（Live）需要你自己抓包提供 token；token 过期（服务端 `14101`）后需要重新抓取；该账号若为「授权用户」则车控类接口会被拒绝，仅只读车况与消息可用。
+- 真实接口未返回的字段（保养剩余里程/天数、SOH、哨兵状态、充电上限）在真实模式下显示为「未提供 / 未接入」，不做编造。
 - 数字钥匙（CarKey / NFC）、蓝牙控车、哨兵视频、OTA、地图、语音等依赖系统能力或硬件的内容不在本次复刻范围。
-- 所有车辆数据、消息、指令结果均为本地 Mock，不访问任何线上接口。
+- Mock 模式下所有车辆数据、消息、指令结果均为本地数据，不访问任何线上接口；只有切换或连接到真实账号后才会访问 `mp.ebanma.com`。

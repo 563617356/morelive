@@ -81,7 +81,7 @@ enum MessageKind: String, Codable, Hashable, CaseIterable {
 }
 
 /// 消息模型（对应原包 `msg/1.1/queryMsgV3`）
-struct VehicleMessage: Identifiable, Hashable {
+struct VehicleMessage: Identifiable, Hashable, Codable {
     let id: UUID = UUID()
     var title: String
     var body: String

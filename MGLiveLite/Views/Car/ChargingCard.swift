@@ -48,7 +48,9 @@ struct ChargingCard: View {
                             .font(.mg(12))
                             .foregroundStyle(Theme.inkSecondary)
                     }
-                    Text("电池容量 \(String(format: "%.0f", v.batteryCapacityKWh)) kWh · 满电续航 \(v.fullRangeKm) km")
+                    Text(store.dataSource == .live
+                         ? "满电续航约 \(v.fullRangeKm) km（按当前电量与续航估算）"
+                         : "电池容量 \(String(format: "%.0f", v.batteryCapacityKWh)) kWh · 满电续航 \(v.fullRangeKm) km")
                         .font(.mg(10))
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
@@ -76,7 +78,16 @@ struct ChargingCard: View {
                             .background(Capsule().fill(selected ? Theme.ink : Color(hex: 0xF3F4F7)))
                     }
                     .buttonStyle(.plain)
+                    .disabled(store.dataSource == .live)
+                    .opacity(store.dataSource == .live && !selected ? 0.45 : 1)
                 }
+            }
+
+            if store.dataSource == .live {
+                Text("真实接口模式下仅展示实时电量与充电状态，充电上限设置尚未接入真实指令。")
+                    .font(.mg(10))
+                    .foregroundStyle(Theme.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Button {
