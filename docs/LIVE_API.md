@@ -1,15 +1,17 @@
 # 真实网关协议说明（脱敏）
 
-本文记录复刻版 Live 模式使用的 `mp.ebanma.com` 网关协议，来自对原版 MG Live 2.3.1 的抓包实测。
-文中不含任何 token、密钥、账号、VIN、车牌等个人数据；Token 需由用户自己在运行时粘贴，仅保存在本机。
+本文记录复刻版 Live 模式使用的 `mp.ebanma.com` 网关协议，来自对原版 MG Live 2.3.1 的抓包实测（2026-12-21 授权用户 `relation=2` + 2026-12-25 车主用户 `relation=1`）。
+文中不含任何 token、密钥、账号、VIN、车牌、手机号等个人数据；Token 需由用户自己在运行时粘贴，仅保存在本机。
 
 ## 1. 网关与调用格式
 
 - Base：`https://mp.ebanma.com/app-mp/`
 - GET：`/app-mp/<path>?data=<urlencoded JSON>`
 - POST：`/app-mp/<path>`，`Content-Type: application/x-www-form-urlencoded`，body 为 `data=<urlencoded JSON>`
+- **例外 1**：`POST user/1.1/checkRealNameStatus` 的 body 是平铺表单 `token=<token>&vin=<VIN>`（不包 `data=`）
+- **例外 2**：`POST /app-mp//vp/1.0/getSentinelStatus` 原包路径带双斜杠（`baseURL` 以 `/` 结尾，客户端再以 `/` 开头的 path 拼接还原）
 - `data` 为 JSON 字符串（原包是带缩进与空格的 pretty JSON），固定包含 `appId: "MG"`、`timestamp`（毫秒字符串）、`token`
-- 按接口附加：`vin`、`userId`、`brandCode: "2"`、`nonce`、`pageNo`、`pageSize`、`msgCat` 等
+- 按接口附加：`vin`、`userId`、`brandCode: "2"`、`nonce`、`pageNo`、`pageSize`、`msgCat`、`ostype`、`appVersion`、`appkey`、`clientId` 等
 - 请求头：`token`、`userid`、`brandCode: 2`、`timestamp`，以及 `appId: MG`、`app-type: mgapp`、`versionCode: 2.2.9`、`channelID: MG`、`os: iOS`、`osVersion`、`Model`、`Accept-Language: zh-cn`、`X-client-id: App`、`Uuid`、`User-Agent`
 - **`sign` 头非强制**：实测去掉 `sign` 与 `nonce` 后只读接口仍返回 200 与正常数据
 - 业务错误：`{"err_resp": {"code": "...", "msg": "...", "desc": "..."}}`
@@ -20,18 +22,33 @@
 | `14751` | 你无权使用车辆，请咨询车主或联系客服 | 原样显示在 HUD / 同步失败条（授权用户常见） |
 | `500` | 后台出错，休息一下 | 多为参数缺失或服务端异常（如 `queryMsgV3` 不带 `msgCat`） |
 
-## 2. 复刻版用到的接口
+## 2. 接口总览
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `user/2.0/findSimpleBoundVehicleList` | 已绑车辆：`data.list[*]` 含 `vin`、`model_name`、`vehicle_no`、`relation` |
-| GET | `user/2.0/findBoundVehicleInfo` | 车型全名 `series_name`、车牌 `vehicle_no`、`relation`（1 车主 / 2 授权用户）、客服电话 |
-| GET | `vp/1.2/getVehicleStatus` | 全量车况：`vehicle_value`（67 项数值）+ `vehicle_state`（48 项布尔）+ `vehicle_position` + `vehicle_alerts` + `update_time` |
-| GET | `vp/1.2/requestVehicleStatus` | 请求车端刷新（返回 `data:null`，稍后重新拉取 `getVehicleStatus`） |
-| GET | `msg/1.0/queryAllMsgV2` | 消息分类概览：`data[*]` 为 `{msgCat, latestMessage, totalCount}` |
-| GET | `msg/1.1/queryMsgV3` | 某分类消息列表，**必须带 `msgCat`**（缺省返回 500）：`data[*]` 含 `msgCat / topicCode / msgTitle / msgContent / parameter / sendTime` |
+### 2.1 已接入的只读接口（客户端 + 映射 + 界面）
 
-### 车控指令（Live 模式 `GarageStore.send` 映射）
+| 方法 | 路径 | 关键参数 | 实测返回（车主账号） | 复刻版用途 |
+|---|---|---|---|---|
+| GET | `user/2.0/findSimpleBoundVehicleList` | — | `data.list[*]`：`vin / model_name / vehicle_no / relation / relation_list / bind_vehicle_time / material_code` | 已绑车辆列表、绑定时间 |
+| GET | `user/2.0/findBoundVehicleInfo` | `vin` | `series_name`、`series_code`、`vehicle_series_id`、`model_name`、`vehicle_no`、`relation`（1 车主 / 2 授权）/ `relation_list`、`phone_number`（客服）、`whether_real_name_authentication`、`realname_status`、`vehicle_pin_code_flag`、`pin_status_list[*]`（`config_type`、`config_status`）、`vehicle_project_code`、`lite` / `is_lite` | 车辆档案、客服电话、实名 / PIN 状态 |
+| GET | `vp/1.2/getVehicleStatus` | `vin` | `vehicle_position` + `vehicle_security` + `vehicle_alerts` + `vehicle_value`（67 项）+ `vehicle_state`（48 项）+ `update_time` | 车况主数据 + 位置 / 隐私 / 告警 / 扩展字段 |
+| GET | `vp/1.2/requestVehicleStatus` | `vin`、`nonce` | `data: null`（异步，随后重拉 `getVehicleStatus`） | 刷新车况 |
+| GET | `vehicle/6.0/getFuncByVin` | `vin` | `data[*]`：`functionCode`（如 `1-1-1-2-0`）、`permission`、`support`、`isEnable`、`isShowLogo`、`preInspection`、`sort`；车主账号样本 166 项全部 `permission="1"`、`support=true`、`isEnable=1` | 功能权限总数 / 启用数 / 权限码列表（仅展示，不做猜测性隐藏） |
+| GET | `user/1.0/bluetoothAndDigitalKeys` | `userId` | `data.bluetooth_key_list[*]`：`license_no`、`key_start_time` / `key_end_time`（毫秒）、`tbox_mac`、`key_reference`、`status`（样本 `3`）、`enable` / `is_enable`、`if_remote_control_park`、`key_privilege`（样本 `null`）、`secret_key`、`aes_key`；`digital_key_list`（样本 `[]`） | 只映射状态 / 有效期 / 遥控泊车 / 是否下发密钥；**不保存 `secret_key`、`aes_key`、`owner_mobile`** |
+| GET | `vehicle/2.0/getImgResourceByVinWithOstype` | `vin`、`ostype=IOS`、`appVersion=2.0` | `data.url`：阿里云 OSS 上的 `carbody-img/<hash>.zip` | 车图资源包链接（界面可打开；zip 解压取首图暂未接入） |
+| POST | `user/1.1/checkRealNameStatus` | 平铺表单 `token`、`vin` | `data.flag`（是否已实名）、`data.engerNo`（服务端脱敏，形如 `A12****7`）、`data.vin` | 实名核验展示 |
+| POST | `vp/1.0/getSentinelStatus`（原包双斜杠 `//vp/...`） | `vin`、`userId` | 车主账号返回 200，`data`：`parkingPhotoSwitchStatus / remoteInspectStatus / updateTime / monitorFailureType / monitorStatus` 全为 `null` | 哨兵状态（返回空字段时如实显示，不编造开启状态） |
+| GET | `facade/1.0/queryCombinationPlanV2` | `userId`、`vin`、`brandCode=2` | 车主账号返回 200，`data: []` | 组合场景方案数量 |
+| GET | `facade/1.0/getVehResType` | `vin` | 车主账号返回 200，`data: []` | 车辆资源类型数量 |
+| GET | `user/1.0/checkTtsAuthority` | — | 车主账号返回 200，`data: ""` | TTS 权限（空串 = 未开通） |
+| GET | `grant/1.0/supplementGranteeUserId` | `brandCode=2` | `data: null` | 补充授权用户（无） |
+| GET | `mqttpublish/1.0/mqttAuthApi` | `clientId`（`GID_ios_mg@@@<Uuid>`）、`vin`、`appVersion=2.3.1` | `data.data`：`accessKeyId`、`accessKeySecret`、`clientId`（MQTT 临时凭据） | 只记录「可用性 + clientId」，丢弃临时凭据 |
+| POST | `mqttpublish/1.1/mqttAuthApi` | `appkey=MG`、`clientId` | 同上（1.1 版本） | 同上 |
+| GET | `msg/1.0/queryAllMsgV2` | `userId`、`brandCode=2` | `data[*]`：`{msgCat, latestMessage, totalCount}` | 消息分类概览 |
+| GET | `msg/1.1/queryMsgV3` | `userId`、`brandCode=2`、`pageNo`、`pageSize`、`msgCat` | `data[*]`：`msgCat / topicCode / msgTitle / msgContent / parameter / sendTime` | 消息列表（**必须带 `msgCat`**，缺省 500） |
+
+> 说明：`queryAllMsgV2` / `queryMsgV3` 的返回结构与 2026-12-21 一致；`mqttpublish` 的返回为双层 `data.data`，映射时单独处理。
+
+### 2.2 车控指令（Live 模式 `GarageStore.send` 映射）
 
 | 界面动作 | 路径 |
 |---|---|
@@ -47,14 +64,27 @@
 
 **未接入（界面会明确提示，不假装成功）**
 
-- 哨兵模式：`vp/1.0/getSentinelStatus` 对授权账号返回 `14751`，控制路径未验证；
+- 哨兵模式控制：`vp/1.0/sentinelCtrlReq` 参数未验证（`getSentinelStatus` 已接入只读，车主账号实测字段全为 null）；
 - 充电控制：`charge/1.0/chargeControl` 参数未抓包验证；
 - 充电上限：`charge/1.0/chargeSetting` 参数未验证；
-- 已读同步：`msg/1.0/updateReadV2` 参数（`userId` + `brandCode` + `msgCat` 组合返回 500）未确认，已读仅记在本机。
+- 已读同步：`msg/1.0/updateReadV2` 参数未确认，已读仅记在本机；
+- 车图 zip 解压出首图：只接入 OSS 链接展示；
+- MQTT 长连接订阅：只接入临时凭据可用性探测，不建立连接、不落盘凭据。
 
-## 3. `getVehicleStatus` 字段 → 界面字段映射
+## 3. `getVehicleStatus` 字段 → 模型映射
 
-`vehicle_value`（数值，部分为千分比 / 0.01 单位）：
+### 3.1 顶层结构
+
+| 顶层 key | 内容 | 映射 |
+|---|---|---|
+| `vehicle_value` | 67 项数值 | `Vehicle` 主字段 + `VehicleExtras` 扩展字段 |
+| `vehicle_state` | 48 项布尔 | `Vehicle` 车身 / 空调 / 在线状态 |
+| `vehicle_position` | `latitude`（字符串）、`longitude`（字符串）、`altitude`、`satellites`、`gps_status`、`gps_time`（毫秒）、`hdop` | `VehicleExtras.latitude/longitude/altitude/satellites/gpsStatus/gpsTime/hdop` |
+| `vehicle_security` | `position_authorization_status`、`privacy_status` | `VehicleExtras.positionAuthorized / privacyEnabled` |
+| `vehicle_alerts` | 数组（样本 `[]`） | `VehicleExtras.alerts`（空数组时为「无」） |
+| `update_time` | 毫秒时间戳 | `Vehicle.lastUpdated` |
+
+### 3.2 `vehicle_value` 主映射（`Vehicle`，原已接入）
 
 | 接口字段 | 含义 | 映射 |
 |---|---|---|
@@ -67,13 +97,73 @@
 | `localfront_left_seat_heat_level`、`steer_heat_level` | 座椅 / 方向盘加热档位 | `seatHeatingLevel`、`steeringHeating` |
 | `chrgng_rmnng_time` | 充电剩余分钟（`1023` 为无效值） | `chargeRemainingMinutes` |
 | `update_time` | 毫秒时间戳 | `lastUpdated` |
-| `vehicle_alarm_status`、`battery_lattice_number` 等 | 告警位、电池串数等 | 暂未展示，保留在原始响应里 |
 
-`vehicle_state`（布尔）：`lock` → `isLocked`；`door / driver_door / passenger_door / rear_left_door / rear_right_door` → `doorsClosed`；`window / driver_window / passenger_window / rear_left_window / rear_right_window / sunroof` → `windowsClosed`；`boot` → `trunkClosed`；`bonnet` → `frunkClosed / hoodClosed`；`can_bus`、`vehicle_battery_connected` → `isOnline`；`charge` → `isCharging`；`climate`、`air_clean` → `acOn / airClean`。
+### 3.3 `vehicle_value` 扩展映射（`VehicleExtras`，2026-12-25 新增）
 
-接口未提供、复刻版不编造的字段：保养剩余里程 / 天数、SOH、制动液、哨兵状态、充电上限。真实模式下这些位置显示「真实接口未提供 / 未接入」。
+| 接口字段 | 样本值 | 展示 |
+|---|---|---|
+| `vehicle_battery_prc` | 700 | 12V 电量 = `700/10 = 70%`（原始值一并标注） |
+| `charge_status` | 1009 | 充电状态码（原始值） |
+| `power_mode` | 0 | 电源模式（原始码） |
+| `battery_lattice_number` | 3 | 电池串数 |
+| `vehicle_alarm_status` | 2 | 整车报警状态码（原始码） |
+| `fota_status` | 0 | FOTA 状态码（原始码） |
+| `speed` / `heading` | 0 / 0 | 车速 km/h、航向角° |
+| `exterior_pm25` / `interior_pm25` | 0 / 0 | 车内外 PM2.5 |
+| `remote_climate_status` | 0 | 远程空调状态码 |
+| `last_key_seen` | 23899 | 原始数值（语义未确认，不按时间戳解析） |
 
-## 4. 消息字段 → 界面字段映射
+> 其余字段（`bms_charge_status`、`battery_pack_fault_status`、`pwr_lftgt_pos`、`charge_door_position_status` 等）保留在原始响应里，未做展示。
+
+### 3.4 `vehicle_state` 映射
+
+`lock` → `isLocked`；`door / driver_door / passenger_door / rear_left_door / rear_right_door` → `doorsClosed`；`window / driver_window / passenger_window / rear_left_window / rear_right_window / sunroof` → `windowsClosed`；`boot` → `trunkClosed`；`bonnet` → `frunkClosed / hoodClosed`；`can_bus`、`vehicle_battery_connected` → `isOnline`；`charge` → `isCharging`；`climate`、`air_clean` → `acOn / airClean`。
+
+接口未提供、复刻版不编造的字段：保养剩余里程 / 天数、SOH、制动液、哨兵开关状态、充电上限。真实模式下这些位置显示「真实接口未提供 / 未接入」。
+
+## 4. 扩展接口映射与安全边界
+
+### 4.1 车辆档案（`findBoundVehicleInfo` + `findSimpleBoundVehicleList`）
+
+- `series_name` + `vehicle_series_id` → 车系（如 `MG ES5 · ID 34575`）
+- `vehicle_project_code` → 项目代码；`phone_number` → 客服电话；`bind_vehicle_time` → 绑定时间
+- `whether_real_name_authentication` → 实名认证（车辆档案）；`realname_status`（样本 `3`）→ 原始状态码
+- `vehicle_pin_code_flag` → PIN 码是否设置；`pin_status_list[*]` → `config_type` / `config_status` 原样展示（样本 2 项 `config_status=-1`，语义未确认）
+- `lite` / `is_lite` → 是否精简版车辆
+
+### 4.2 功能权限（`vehicle/6.0/getFuncByVin`）
+
+`VehicleExtras.functionPermissions` 保存 `functionCode / permission / support / isEnable`；界面显示总数、`isEnable && support` 数量，并可展开查看全部权限码。**不根据权限码猜测对应到 8 宫格按钮**，以免误隐藏。
+
+### 4.3 蓝牙钥匙（`user/1.0/bluetoothAndDigitalKeys`）
+
+- 仅映射：`license_no`（不落盘展示，避免多余个人数据）、`status`、`enable` / `is_enable`、`key_start_time` / `key_end_time`、`if_remote_control_park`、是否存在 `secret_key`
+- **`secret_key`、`aes_key`、`owner_mobile`、`owner_name` 一律不进入模型、不写入快照、不输出到界面或日志**
+- `status=3` 的语义、`digital_key_list` 结构本轮样本为空，未确认；界面只显示「状态码 3」
+
+### 4.4 实名核验（`POST user/1.1/checkRealNameStatus`）
+
+平铺表单 `token` + `vin`，返回 `flag` 与已脱敏的 `engerNo`；只保存 `verified` 与脱敏串用于展示，不保存原始证件信息（接口本身也未返回）。
+
+### 4.5 哨兵（`POST vp/1.0/getSentinelStatus`）
+
+车主账号返回 200，`parkingPhotoSwitchStatus / remoteInspectStatus / updateTime / monitorFailureType / monitorStatus` 全为 `null`。模型 `SentinelSummary.hasData=false`，界面显示「接口返回空字段（未开通或未上报）」；不做「已开启」推断。
+
+### 4.6 能力探测
+
+| 接口 | 实测 | 界面 / 模型 |
+|---|---|---|
+| `facade/1.0/queryCombinationPlanV2` | 200，`data: []` | `combinationPlanCount = 0` |
+| `facade/1.0/getVehResType` | 200，`data: []` | `resourceTypeCount = 0` |
+| `user/1.0/checkTtsAuthority` | 200，`data: ""` | `ttsAuthorized = false` |
+| `grant/1.0/supplementGranteeUserId` | 200，`data: null` | `supplementGranteeUserId = nil` |
+| `mqttpublish/1.0/mqttAuthApi` / `1.1` | 200，返回临时 `accessKeyId/accessKeySecret/clientId` | 只保存 `mqttReady` + `clientId`，临时凭据丢弃 |
+
+### 4.7 车图资源包（`vehicle/2.0/getImgResourceByVinWithOstype`）
+
+`ostype=IOS`、`appVersion=2.0`，返回 OSS 上 `carbody-img/<hash>.zip`。当前只保存链接并在「能力与资源」中提供「打开车图资源包」；未内置 zip 解压与首图替换。
+
+## 5. 消息字段 → 界面字段映射
 
 | 接口字段 | 说明 | 映射 |
 |---|---|---|
@@ -85,10 +175,13 @@
 
 消息接口不返回已读状态，真实模式下所有拉取到的消息按未读展示，「全部已读」只在本机生效。
 
-## 5. 复刻版代码位置
+## 6. 复刻版代码位置
 
 - `MGLiveLite/Services/LiveConfig.swift`：配置模型（token / userId / vin / baseURL）与脱敏展示
-- `MGLiveLite/Services/LiveAPIClient.swift`：请求构造、错误解析、各接口封装
-- `MGLiveLite/Services/LiveMapper.swift`：车辆 / 消息字段映射与消息归类
-- `MGLiveLite/Store/GarageStore.swift`：连接、刷新、快照持久化、真实指令下发
+- `MGLiveLite/Services/LiveAPIClient.swift`：请求构造（`data=` JSON / 平铺表单）、错误解析、全部接口封装
+- `MGLiveLite/Services/LiveMapper.swift`：车辆 / 消息 / 扩展字段映射与消息归类
+- `MGLiveLite/Models/LiveExtras.swift`：`VehicleExtras`、`FunctionPermission`、`BluetoothKeySummary`、`RealNameSummary`、`SentinelSummary`、`MqttCredentialSummary`
+- `MGLiveLite/Store/GarageStore.swift`：连接、刷新、扩展接口拉取、快照持久化、真实指令下发
+- `MGLiveLite/Views/Car/VehicleStatusView.swift`：位置与隐私 / 扩展车况 / 车辆档案 / 蓝牙钥匙 / 能力与资源卡片
+- `MGLiveLite/Views/Profile/AccountSheet.swift`：真实模式车辆档案摘要
 - `MGLiveLite/Views/Login/LiveConnectSheet.swift`：连接真实账号面板

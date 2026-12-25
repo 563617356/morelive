@@ -136,7 +136,7 @@ enum LiveMapper {
         v.seatVented = (value.mgInt("localfront_left_seat_vent_level") ?? 0) > 0
         v.steeringHeating = (value.mgInt("steer_heat_level") ?? 0) > 0
         v.airClean = state.mgBool("air_clean") ?? false
-        // 哨兵状态需要 vp/1.0/getSentinelStatus（授权账号无权限），真实模式一律显示关闭
+        // 哨兵状态：vp/1.0/getSentinelStatus 实测（车主账号）返回 200 但字段全为 null，暂按关闭展示
         v.sentinelOn = false
 
         // 胎压 kPa → bar（顺序：左前 / 右前 / 左后 / 右后；接口未上报时为 0）
@@ -161,6 +161,118 @@ enum LiveMapper {
             v.lastUpdated = Date(timeIntervalSince1970: updatedMs / 1000.0)
         }
         return v
+    }
+
+    // MARK: 扩展接口（车主账号实测）
+
+    /// 毫秒时间戳 → Date（兼容 NSNumber / String；<=0 视为无效）
+    static func dateFromMilliseconds(_ raw: Any?) -> Date? {
+        let ms: Double?
+        if let n = raw as? NSNumber {
+            ms = n.doubleValue
+        } else if let s = raw as? String {
+            ms = Double(s)
+        } else {
+            ms = nil
+        }
+        guard let value = ms, value > 0 else { return nil }
+        return Date(timeIntervalSince1970: value / 1000.0)
+    }
+
+    /// `vehicle/6.0/getFuncByVin` 单项
+    static func functionPermission(from raw: [String: Any]) -> FunctionPermission? {
+        guard let code = raw.mgString("functionCode"), !code.isEmpty else { return nil }
+        return FunctionPermission(
+            functionCode: code,
+            permission: raw.mgString("permission") ?? "",
+            support: raw.mgBool("support") ?? false,
+            isEnable: (raw.mgInt("isEnable") ?? 0) != 0
+        )
+    }
+
+    /// `user/1.0/bluetoothAndDigitalKeys` 单项（只取元数据，不读取 secret_key / aes_key / owner_mobile）
+    static func bluetoothKey(from raw: [String: Any]) -> BluetoothKeySummary {
+        BluetoothKeySummary(
+            licenseNo: raw.mgString("license_no") ?? "",
+            statusCode: raw.mgInt("status"),
+            isEnabled: raw.mgBool("enable") ?? raw.mgBool("is_enable") ?? false,
+            validFrom: dateFromMilliseconds(raw["key_start_time"]),
+            validUntil: dateFromMilliseconds(raw["key_end_time"]),
+            remoteParkSupported: raw.mgBool("if_remote_control_park") ?? false,
+            hasSecret: !(raw.mgString("secret_key") ?? "").isEmpty
+        )
+    }
+
+    /// `POST user/1.1/checkRealNameStatus`
+    static func realName(from raw: [String: Any]) -> RealNameSummary {
+        RealNameSummary(
+            verified: raw.mgBool("flag") ?? false,
+            maskedId: raw.mgString("engerNo") ?? ""
+        )
+    }
+
+    /// `POST vp/1.0/getSentinelStatus`（字段可能全为 null）
+    static func sentinel(from raw: [String: Any]) -> SentinelSummary {
+        SentinelSummary(
+            monitorStatus: raw.mgString("monitorStatus"),
+            parkingPhotoSwitchStatus: raw.mgString("parkingPhotoSwitchStatus"),
+            remoteInspectStatus: raw.mgString("remoteInspectStatus"),
+            monitorFailureType: raw.mgString("monitorFailureType"),
+            updatedAt: dateFromMilliseconds(raw["updateTime"])
+        )
+    }
+
+    /// `mqttpublish/1.0` / `1.1`：只判断临时凭据是否可用，不保留 accessKeyId / accessKeySecret
+    static func mqttCredential(from object: [String: Any]) -> MqttCredentialSummary {
+        let outer = object["data"] as? [String: Any] ?? [:]
+        let inner = outer["data"] as? [String: Any] ?? [:]
+        let keyId = inner.mgString("accessKeyId") ?? ""
+        let secret = inner.mgString("accessKeySecret") ?? ""
+        return MqttCredentialSummary(
+            ready: !keyId.isEmpty && !secret.isEmpty,
+            clientId: inner.mgString("clientId")
+        )
+    }
+
+    /// 把 `getVehicleStatus` 中此前未映射的顶层与扩展字段写入 `VehicleExtras`
+    static func applyStatus(_ status: [String: Any], to extras: inout VehicleExtras) {
+        let position = status["vehicle_position"] as? [String: Any] ?? [:]
+        extras.latitude = position.mgDouble("latitude")
+        extras.longitude = position.mgDouble("longitude")
+        extras.altitude = position.mgDouble("altitude")
+        extras.satellites = position.mgInt("satellites")
+        extras.gpsStatus = position.mgInt("gps_status")
+        extras.gpsTime = dateFromMilliseconds(position["gps_time"])
+        extras.hdop = position.mgInt("hdop")
+
+        let security = status["vehicle_security"] as? [String: Any] ?? [:]
+        extras.positionAuthorized = security.mgBool("position_authorization_status")
+        extras.privacyEnabled = security.mgBool("privacy_status")
+
+        let rawAlerts = status["vehicle_alerts"] as? [Any] ?? []
+        extras.alerts = rawAlerts.map { item in
+            if let text = item as? String, !text.isEmpty { return text }
+            if let dict = item as? [String: Any] {
+                let title = dict.mgString("alertMsg") ?? dict.mgString("msg")
+                    ?? dict.mgString("title") ?? dict.mgString("alertName")
+                return title ?? "车辆告警"
+            }
+            return "车辆告警"
+        }
+
+        let value = status["vehicle_value"] as? [String: Any] ?? [:]
+        extras.battery12VPercent = value.mgInt("vehicle_battery_prc")
+        extras.chargeStatusCode = value.mgInt("charge_status")
+        extras.powerMode = value.mgInt("power_mode")
+        extras.batteryLatticeNumber = value.mgInt("battery_lattice_number")
+        extras.vehicleAlarmStatus = value.mgInt("vehicle_alarm_status")
+        extras.fotaStatus = value.mgInt("fota_status")
+        extras.speed = value.mgDouble("speed")
+        extras.heading = value.mgDouble("heading")
+        extras.exteriorPm25 = value.mgInt("exterior_pm25")
+        extras.interiorPm25 = value.mgInt("interior_pm25")
+        extras.remoteClimateStatus = value.mgInt("remote_climate_status")
+        extras.lastKeySeen = value.mgInt("last_key_seen")
     }
 
     // MARK: 消息

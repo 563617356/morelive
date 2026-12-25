@@ -35,6 +35,7 @@ enum LiveError: LocalizedError {
 /// 协议来自对原版 MG Live 2.3.1 的抓包实测：
 /// - GET  `/app-mp/<path>?data=<urlencoded JSON>`
 /// - POST `/app-mp/<path>`，`Content-Type: application/x-www-form-urlencoded`，body 为 `data=...`
+///   （例外：`POST user/1.1/checkRealNameStatus` 的 body 是平铺表单 `token=...&vin=...`）
 /// - `data` 里固定带 `appId=MG`、`timestamp`（毫秒）、`token`
 /// - 请求头带 `token` / `userid` / `brandCode: 2` / `timestamp`；`sign` 头非强制，实测可省略
 /// - 业务错误在 `err_resp.code` / `err_resp.msg`，`14101` 表示登录态失效
@@ -49,8 +50,9 @@ struct LiveAPIClient {
 
     // MARK: 基础调用
 
+    /// GET / POST 统一入口：`data=<urlencoded JSON>`（自动补 appId / timestamp / token）
     func call(_ path: String, payload: [String: String] = [:], method: String = "GET") async throws -> [String: Any] {
-        let timestamp = String(Int(Date().timeIntervalSince1970 * 1000))
+        let timestamp = Self.millisecondTimestamp()
         var body = payload
         body["appId"] = "MG"
         body["timestamp"] = timestamp
@@ -59,11 +61,23 @@ struct LiveAPIClient {
         // 与原包一致：JSON 里带空格与换行（prettyPrinted）
         let jsonData = try JSONSerialization.data(withJSONObject: body, options: [.prettyPrinted, .sortedKeys])
         let jsonString = String(decoding: jsonData, as: UTF8.self)
-        let form = "data=" + Self.formEncode(jsonString)
+        let encodedForm = "data=" + Self.formEncode(jsonString)
+        return try await send(path: path, method: method, encodedForm: encodedForm, timestamp: timestamp)
+    }
 
+    /// 平铺表单 POST（如 `token=...&vin=...`，不包 `data=`）
+    func postFlatForm(_ path: String, fields: [String: String]) async throws -> [String: Any] {
+        let timestamp = Self.millisecondTimestamp()
+        let encodedForm = fields.keys.sorted().map { key in
+            "\(Self.formEncode(key))=\(Self.formEncode(fields[key] ?? ""))"
+        }.joined(separator: "&")
+        return try await send(path: path, method: "POST", encodedForm: encodedForm, timestamp: timestamp)
+    }
+
+    private func send(path: String, method: String, encodedForm: String, timestamp: String) async throws -> [String: Any] {
         guard var components = URLComponents(string: config.baseURL + path) else { throw LiveError.invalidURL }
         if method == "GET" {
-            components.percentEncodedQuery = form
+            components.percentEncodedQuery = encodedForm
         }
         guard let url = components.url else { throw LiveError.invalidURL }
 
@@ -71,7 +85,7 @@ struct LiveAPIClient {
         request.httpMethod = method
         request.timeoutInterval = 20
         if method != "GET" {
-            request.httpBody = form.data(using: .utf8)
+            request.httpBody = encodedForm.data(using: .utf8)
         }
 
         // 与原包一致的请求头（sign / nonce 可省略）
@@ -119,20 +133,20 @@ struct LiveAPIClient {
 
     // MARK: 账号与车辆
 
-    /// 已绑定车辆列表：`data.list[*]`（vin / model_name / vehicle_no / relation）
+    /// 已绑定车辆列表：`data.list[*]`（vin / model_name / vehicle_no / relation / bind_vehicle_time / material_code）
     func boundVehicles() async throws -> [[String: Any]] {
         let object = try await call("user/2.0/findSimpleBoundVehicleList")
         let data = object["data"] as? [String: Any] ?? [:]
         return data["list"] as? [[String: Any]] ?? []
     }
 
-    /// 车辆详情：车型名称、车牌、关系（1 车主 / 2 授权用户）等
+    /// 车辆详情：车型名称、车牌、关系（1 车主 / 2 授权用户）、客服电话、实名 / PIN 状态等
     func vehicleInfo(vin: String) async throws -> [String: Any] {
         let object = try await call("user/2.0/findBoundVehicleInfo", payload: ["vin": vin])
         return object["data"] as? [String: Any] ?? [:]
     }
 
-    /// 车辆全量状态：`vehicle_value`（67 项数值）+ `vehicle_state`（48 项布尔）+ 位置 / 告警
+    /// 车辆全量状态：`vehicle_value`（67 项数值）+ `vehicle_state`（48 项布尔）+ 位置 / 隐私 / 告警
     func vehicleStatus(vin: String) async throws -> [String: Any] {
         let object = try await call("vp/1.2/getVehicleStatus", payload: ["vin": vin])
         return object["data"] as? [String: Any] ?? [:]
@@ -141,6 +155,98 @@ struct LiveAPIClient {
     /// 请求车端刷新状态（异步，随后重新拉取 getVehicleStatus）
     func requestVehicleStatus(vin: String) async throws {
         _ = try await call("vp/1.2/requestVehicleStatus", payload: ["vin": vin, "nonce": Self.nonce()])
+    }
+
+    // MARK: 车辆扩展（2026-12-25 车主账号实测新增）
+
+    /// 功能权限清单（`vehicle/6.0/getFuncByVin`）：实测车主账号 166 项，全部 permission=1 / support=true / isEnable=1
+    func funcPermissions(vin: String) async throws -> [FunctionPermission] {
+        let object = try await call("vehicle/6.0/getFuncByVin", payload: ["vin": vin])
+        let rows = object["data"] as? [[String: Any]] ?? []
+        return rows.compactMap(LiveMapper.functionPermission(from:))
+    }
+
+    /// 蓝牙钥匙列表（`user/1.0/bluetoothAndDigitalKeys`）；只映射元数据，不读取 / 不保存 secret_key、aes_key
+    func bluetoothKeys(userId: String) async throws -> [BluetoothKeySummary] {
+        let object = try await call("user/1.0/bluetoothAndDigitalKeys", payload: ["userId": userId])
+        let data = object["data"] as? [String: Any] ?? [:]
+        let rows = data["bluetooth_key_list"] as? [[String: Any]] ?? []
+        return rows.map(LiveMapper.bluetoothKey(from:))
+    }
+
+    /// 车图资源包（`vehicle/2.0/getImgResourceByVinWithOstype`，ostype=IOS）：返回 OSS 上的 zip 链接
+    func vehicleImageResource(vin: String) async throws -> String? {
+        let object = try await call(
+            "vehicle/2.0/getImgResourceByVinWithOstype",
+            payload: ["vin": vin, "ostype": "IOS", "appVersion": "2.0"]
+        )
+        let data = object["data"] as? [String: Any] ?? [:]
+        return data.mgString("url")
+    }
+
+    /// 实名核验（`POST user/1.1/checkRealNameStatus`）：平铺表单 `token=...&vin=...`，返回 flag + 脱敏证件号
+    func checkRealNameStatus(vin: String) async throws -> RealNameSummary? {
+        let object = try await postFlatForm("user/1.1/checkRealNameStatus", fields: ["token": config.token, "vin": vin])
+        let data = object["data"] as? [String: Any] ?? [:]
+        return LiveMapper.realName(from: data)
+    }
+
+    /// 哨兵状态（`POST vp/1.0/getSentinelStatus`）：原包 URL 为 `/app-mp//vp/1.0/...`（双斜杠），车主账号返回 200 但字段全为 null
+    func sentinelStatus(vin: String, userId: String) async throws -> SentinelSummary {
+        // baseURL 以 `/` 结尾，path 再以 `/` 开头即还原原包的双斜杠路径
+        let object = try await call(
+            "/vp/1.0/getSentinelStatus",
+            payload: ["vin": vin, "userId": userId],
+            method: "POST"
+        )
+        let data = object["data"] as? [String: Any] ?? [:]
+        return LiveMapper.sentinel(from: data)
+    }
+
+    /// 组合场景方案（`facade/1.0/queryCombinationPlanV2`）：车主账号返回 200 且 data 为 []
+    func combinationPlans(userId: String, vin: String) async throws -> [[String: Any]] {
+        let object = try await call(
+            "facade/1.0/queryCombinationPlanV2",
+            payload: ["userId": userId, "vin": vin, "brandCode": "2"]
+        )
+        return object["data"] as? [[String: Any]] ?? []
+    }
+
+    /// 车辆资源类型（`facade/1.0/getVehResType`）：车主账号返回 200 且 data 为 []
+    func vehicleResourceTypes(vin: String) async throws -> [[String: Any]] {
+        let object = try await call("facade/1.0/getVehResType", payload: ["vin": vin])
+        return object["data"] as? [[String: Any]] ?? []
+    }
+
+    /// TTS 权限（`user/1.0/checkTtsAuthority`）：data 为空串表示无权限
+    func ttsAuthority() async throws -> String {
+        let object = try await call("user/1.0/checkTtsAuthority")
+        return object["data"] as? String ?? ""
+    }
+
+    /// 补充授权用户 ID（`grant/1.0/supplementGranteeUserId`）：实测返回 data: null
+    func supplementGranteeUserId() async throws -> String? {
+        let object = try await call("grant/1.0/supplementGranteeUserId", payload: ["brandCode": "2"])
+        return object["data"] as? String
+    }
+
+    /// MQTT 临时凭据 1.0（`GET mqttpublish/1.0/mqttAuthApi`）：只返回可用性与 clientId，丢弃 accessKeyId / Secret
+    func mqttCredentials(vin: String) async throws -> MqttCredentialSummary {
+        let object = try await call(
+            "mqttpublish/1.0/mqttAuthApi",
+            payload: ["clientId": Self.mqttClientId, "vin": vin, "appVersion": "2.3.1"]
+        )
+        return LiveMapper.mqttCredential(from: object)
+    }
+
+    /// MQTT 临时凭据 1.1（`POST mqttpublish/1.1/mqttAuthApi`，body 为 `token / appkey / clientId`）
+    func mqttCredentialsV11() async throws -> MqttCredentialSummary {
+        let object = try await call(
+            "mqttpublish/1.1/mqttAuthApi",
+            payload: ["appkey": "MG", "clientId": Self.mqttClientId],
+            method: "POST"
+        )
+        return LiveMapper.mqttCredential(from: object)
     }
 
     // MARK: 消息
@@ -188,6 +294,9 @@ struct LiveAPIClient {
         return value
     }()
 
+    /// MQTT clientId：原包形如 `GID_ios_mg@@@<Uuid>`
+    private static var mqttClientId: String { "GID_ios_mg@@@\(uuid)" }
+
     private static let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
 
     static func formEncode(_ string: String) -> String {
@@ -196,6 +305,10 @@ struct LiveAPIClient {
 
     static func nonce() -> String {
         (0..<32).map { _ in String("0123456789ABCDEF".randomElement()!) }.joined()
+    }
+
+    static func millisecondTimestamp() -> String {
+        String(Int(Date().timeIntervalSince1970 * 1000))
     }
 
     static func text(_ value: Any?) -> String? {

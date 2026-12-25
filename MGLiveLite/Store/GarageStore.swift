@@ -89,6 +89,8 @@ private struct LiveSnapshot: Codable {
     let messages: [VehicleMessage]
     let accountNote: String?
     let savedAt: Date
+    /// 扩展接口（功能权限 / 蓝牙钥匙 / 实名 / 哨兵 / 位置等）按 VIN 缓存；旧快照没有该字段时按空处理
+    let extras: [String: VehicleExtras]?
 }
 
 // MARK: - GarageStore
@@ -115,6 +117,8 @@ final class GarageStore: ObservableObject {
     @Published private(set) var liveConfig: LiveConfig?
     /// 真实接口同步状态
     @Published private(set) var liveState: LiveState = .idle
+    /// 车辆扩展信息（功能权限 / 蓝牙钥匙 / 实名 / 哨兵 / 位置 / 扩展车况），按 VIN 存储
+    @Published private(set) var vehicleExtras: [String: VehicleExtras] = [:]
     /// 账号限制提示（例如：授权用户无车控权限）
     @Published private(set) var liveAccountNote: String?
 
@@ -181,6 +185,7 @@ final class GarageStore: ObservableObject {
         liveConfig = nil
         liveState = .idle
         liveAccountNote = nil
+        vehicleExtras = [:]
         let fresh = GarageStore()
         vehicles = fresh.vehicles
         selectedVehicleID = fresh.selectedVehicleID
@@ -207,6 +212,11 @@ final class GarageStore: ObservableObject {
     }
 
     // MARK: - 真实接口（Live）
+
+    /// 当前车辆的扩展信息（Mock 模式为空）
+    var currentExtras: VehicleExtras {
+        vehicleExtras[vehicle.vin] ?? VehicleExtras()
+    }
 
     var isLive: Bool { dataSource == .live }
 
@@ -246,6 +256,7 @@ final class GarageStore: ObservableObject {
         dataSource = .mock
         liveState = .idle
         liveAccountNote = nil
+        vehicleExtras = [:]
     }
 
     /// 从本地演示切回真实接口（用已保存的配置立即同步）
@@ -272,6 +283,7 @@ final class GarageStore: ObservableObject {
         selectedVehicleID = snapshot.vehicles[min(previousIndex, snapshot.vehicles.count - 1)].id
         messages = snapshot.messages
         liveAccountNote = snapshot.accountNote
+        vehicleExtras = snapshot.extras ?? [:]
         liveConfig = config
         dataSource = .live
         liveState = .loaded(snapshot.savedAt)
@@ -300,11 +312,12 @@ final class GarageStore: ObservableObject {
         selectedVehicleID = snapshot.vehicles[0].id
         messages = snapshot.messages
         liveAccountNote = snapshot.accountNote
+        vehicleExtras = snapshot.extras ?? [:]
         dataSource = .live
         liveState = .loaded(snapshot.savedAt)
     }
 
-    /// 拉取真实数据：已绑车辆 → 车辆详情 → 全量车况 → 消息
+    /// 拉取真实数据：已绑车辆 → 车辆详情 → 全量车况 → 扩展只读接口 → 消息
     private static func fetchLiveSnapshot(config: LiveConfig) async throws -> LiveSnapshot {
         let client = LiveAPIClient(config: config)
         let list = try await client.boundVehicles()
@@ -323,11 +336,22 @@ final class GarageStore: ObservableObject {
         guard !items.isEmpty else { throw LiveError.noVehicle }
 
         var vehicles: [Vehicle] = []
+        var extrasByVin: [String: VehicleExtras] = [:]
         var notes: [String] = []
         for item in items {
             let info = try await client.vehicleInfo(vin: item.vin)
             let status = try await client.vehicleStatus(vin: item.vin)
-            vehicles.append(LiveMapper.vehicle(summary: item.summary, info: info, status: status))
+            let vehicle = LiveMapper.vehicle(summary: item.summary, info: info, status: status)
+            vehicles.append(vehicle)
+            let vin = vehicle.vin.isEmpty ? item.vin : vehicle.vin
+            extrasByVin[vin] = await fetchLiveExtras(
+                client: client,
+                config: config,
+                vin: vin,
+                info: info,
+                summary: item.summary,
+                status: status
+            )
             if info.mgString("relation") == "2" || item.summary.mgString("relation") == "2" {
                 let note = "当前账号是授权用户（非车主），车控类指令会被服务端以「14751 无权限」拒绝；车况与消息为真实数据。"
                 if !notes.contains(note) { notes.append(note) }
@@ -344,17 +368,78 @@ final class GarageStore: ObservableObject {
             vehicles: vehicles,
             messages: messages,
             accountNote: notes.isEmpty ? nil : notes.joined(separator: "\n"),
-            savedAt: Date()
+            savedAt: Date(),
+            extras: extrasByVin
         )
     }
 
-    /// 仅刷新车况（指令下发后调用），并同步更新快照
+    /// 拉取扩展只读接口（功能权限 / 蓝牙钥匙 / 实名 / 哨兵 / 位置 / 能力探测等）。
+    /// 任意子项失败只丢弃该子项，不影响车辆主数据与消息。
+    private static func fetchLiveExtras(
+        client: LiveAPIClient,
+        config: LiveConfig,
+        vin: String,
+        info: [String: Any],
+        summary: [String: Any],
+        status: [String: Any]
+    ) async -> VehicleExtras {
+        var extras = VehicleExtras()
+
+        // 车辆档案：findBoundVehicleInfo + findSimpleBoundVehicleList
+        extras.seriesName = info.mgString("series_name")
+        extras.seriesId = info.mgString("vehicle_series_id")
+        extras.projectCode = info.mgString("vehicle_project_code")
+        extras.servicePhone = info.mgString("phone_number")
+        extras.realNameAuthFlag = info.mgBool("whether_real_name_authentication")
+        extras.realNameStatusCode = info.mgInt("realname_status")
+        extras.pinCodeFlag = info.mgBool("vehicle_pin_code_flag")
+        extras.isLite = info.mgBool("is_lite")
+        if let rows = info["pin_status_list"] as? [[String: Any]] {
+            extras.pinStatuses = rows.map {
+                PinStatusSummary(
+                    configType: $0.mgInt("config_type") ?? -1,
+                    configStatus: $0.mgInt("config_status") ?? 0
+                )
+            }
+        }
+        extras.bindTime = LiveMapper.dateFromMilliseconds(summary["bind_vehicle_time"])
+        extras.materialCode = summary.mgString("material_code")
+
+        // 新增接口（2026-12-25 车主账号实测）
+        extras.functionPermissions = (try? await client.funcPermissions(vin: vin)) ?? []
+        extras.imageResourceURL = try? await client.vehicleImageResource(vin: vin)
+        extras.realName = try? await client.checkRealNameStatus(vin: vin)
+        extras.sentinel = try? await client.sentinelStatus(vin: vin, userId: config.userId)
+        extras.combinationPlanCount = (try? await client.combinationPlans(userId: config.userId, vin: vin))?.count
+        extras.resourceTypeCount = (try? await client.vehicleResourceTypes(vin: vin))?.count
+        extras.ttsAuthorized = (try? await client.ttsAuthority()).map { !$0.isEmpty }
+        extras.supplementGranteeUserId = try? await client.supplementGranteeUserId()
+        extras.bluetoothKey = (try? await client.bluetoothKeys(userId: config.userId))?.first
+
+        // MQTT：只记录临时凭据是否可用与 clientId，不保留 accessKeyId / accessKeySecret
+        let mqttV1 = try? await client.mqttCredentials(vin: vin)
+        let mqttV2 = try? await client.mqttCredentialsV11()
+        extras.mqttReady = (mqttV1?.ready ?? false) || (mqttV2?.ready ?? false)
+        extras.mqttClientId = mqttV1?.clientId ?? mqttV2?.clientId
+
+        // 位置 / 隐私 / 告警 / 扩展车况
+        LiveMapper.applyStatus(status, to: &extras)
+        extras.fetchedAt = Date()
+        return extras
+    }
+
+    /// 仅刷新车况（指令下发后调用），并同步更新扩展字段与快照
     private func refreshLiveStatus(config: LiveConfig, vin: String) async throws {
         let client = LiveAPIClient(config: config)
         let status = try await client.vehicleStatus(vin: vin)
         guard let index = vehicles.firstIndex(where: { $0.vin == vin }) else { return }
         vehicles[index] = LiveMapper.apply(status: status, to: vehicles[index])
-        if let data = try? JSONEncoder().encode(LiveSnapshot(vehicles: vehicles, messages: messages, accountNote: liveAccountNote, savedAt: Date())) {
+        var extras = vehicleExtras[vin] ?? VehicleExtras()
+        LiveMapper.applyStatus(status, to: &extras)
+        extras.fetchedAt = Date()
+        vehicleExtras[vin] = extras
+        let snapshot = LiveSnapshot(vehicles: vehicles, messages: messages, accountNote: liveAccountNote, savedAt: Date(), extras: vehicleExtras)
+        if let data = try? JSONEncoder().encode(snapshot) {
             defaults.set(data, forKey: Self.snapshotKey)
         }
     }
@@ -412,7 +497,7 @@ final class GarageStore: ObservableObject {
             if action == .startCharging || action == .stopCharging {
                 detail = "复刻版暂未接入真实充电控制（charge/1.0/chargeControl 参数未验证），当前仅真实展示充电状态。"
             } else if action == .toggleSentinel {
-                detail = "该账号没有哨兵模式权限（vp/1.0/getSentinelStatus 返回 14751），无法读取或控制哨兵状态。"
+                detail = "哨兵模式控制暂未接入（sentinelCtrlReq 参数未验证）；车主账号实测 getSentinelStatus 返回 200 但字段为 null，暂无可展示状态。"
             } else {
                 detail = "复刻版尚未接入「\(actionTitle)」的真实指令，当前仅真实展示车况与消息。"
             }

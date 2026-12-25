@@ -17,6 +17,7 @@ struct AccountSheet: View {
                         profileCard(session)
                         infoCard(session)
                         sourceCard
+                        if store.dataSource == .live { liveExtrasCard }
                         logoutButton
                         footnote
                     } else {
@@ -254,6 +255,66 @@ struct AccountSheet: View {
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xF1F3F6)))
         }
         .buttonStyle(PressableCardButtonStyle())
+    }
+
+    // MARK: 真实接口扩展摘要（车主账号实测接口）
+
+    @ViewBuilder
+    private var liveExtrasCard: some View {
+        let rows = liveExtraRows(store.currentExtras)
+        if !rows.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    infoRow(icon: row.0, title: row.1, value: row.2)
+                    if index < rows.count - 1 { divider }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.045), radius: 16, x: 0, y: 8)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color(hex: 0xEEF0F4), lineWidth: 0.6)
+            )
+        }
+    }
+
+    private func liveExtraRows(_ e: VehicleExtras) -> [(String, String, String)] {
+        var rows: [(String, String, String)] = []
+        if let series = e.seriesName {
+            rows.append(("car.fill", "车系", e.seriesId.map { "\(series) · \($0)" } ?? series))
+        }
+        if let flag = e.realNameAuthFlag {
+            rows.append(("checkmark.seal.fill", "实名认证", flag ? "已实名" : "未实名"))
+        }
+        if let realName = e.realName {
+            let suffix = realName.maskedId.isEmpty ? "" : " \(realName.maskedId)"
+            rows.append(("person.text.rectangle", "实名核验", (realName.verified ? "已核验" : "未核验") + suffix))
+        }
+        if let key = e.bluetoothKey {
+            rows.append(("key.fill", "蓝牙钥匙", key.statusText))
+        }
+        if !e.functionPermissions.isEmpty {
+            rows.append(("square.grid.2x2.fill", "功能权限", "\(e.functionPermissions.count) 项 · 启用 \(e.enabledFunctionCount) 项"))
+        }
+        if let sentinel = e.sentinel {
+            rows.append(("shield.lefthalf.filled", "哨兵状态", sentinel.summaryText))
+        }
+        if let lat = e.latitude, let lon = e.longitude {
+            rows.append(("location.fill", "车辆位置", String(format: "%.5f, %.5f", lat, lon)))
+        }
+        if let phone = e.servicePhone {
+            rows.append(("phone.fill", "客服电话", phone))
+        }
+        if e.mqttReady {
+            rows.append(("antenna.radiowaves.left.and.right", "MQTT 推送", "临时凭据可用"))
+        }
+        return rows
     }
 
     // MARK: 退出登录
