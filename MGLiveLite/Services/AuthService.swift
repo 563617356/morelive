@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 // MARK: - 鉴权错误
 
@@ -9,6 +10,9 @@ enum AuthError: LocalizedError, Equatable {
     case network
     case busy
     case carrierFailed
+    case sendCodeUnavailable
+    case server(String)
+    case invalidResponse
 
     var errorDescription: String? {
         switch self {
@@ -23,21 +27,215 @@ enum AuthError: LocalizedError, Equatable {
         case .busy:
             return "操作进行中，请稍候"
         case .carrierFailed:
-            return "本机号码一键登录失败，请改用短信验证码登录"
+            return "复刻版未接入运营商一键登录，请使用手机号验证码登录"
+        case .sendCodeUnavailable:
+            return "复刻版不代发短信：请先在原版 MG Live 获取验证码，再回到这里填写"
+        case .server(let message):
+            return message
+        case .invalidResponse:
+            return "登录响应异常，请稍后重试"
         }
     }
 }
 
 // MARK: - 鉴权服务协议
 
-/// 登录相关能力抽象。当前为本地 Mock；接入真实网关时新增 `LiveAuthService` 实现同一协议即可（对应原包 `uais/1.0/mpOneClickLogin`、`uais/1.0/quickLoginByVcodeV2`、`user/1.0/loginV2` 等接口）。
+/// 登录相关能力抽象。默认实现为 `LiveAuthService`（对接原版 MG Live 账号网关）；
+/// 本地预览 / 演示可传入 `MockAuthService`（验证码固定 123456）。
 protocol AuthService {
+    /// 是否支持在 App 内发送短信验证码。原版接口依赖网易易盾图形验证，复刻版为 false。
+    var canSendCode: Bool { get }
+    /// 是否为演示模式（决定界面是否展示演示验证码 / 一键登录文案）
+    var isDemoMode: Bool { get }
+    /// 演示模式下自动填入的验证码；真实模式为 nil
+    var demoVerificationCode: String? { get }
+
     /// 向手机号发送短信验证码
     func sendCode(to phone: String) async throws
     /// 手机号 + 验证码登录（未注册手机号自动注册）
     func login(phone: String, code: String) async throws -> UserSession
-    /// 本机号码一键登录（Mock 为演示号码 138****8000）
+    /// 本机号码一键登录
     func oneClickLogin() async throws -> UserSession
+}
+
+extension AuthService {
+    var canSendCode: Bool { true }
+    var isDemoMode: Bool { false }
+    var demoVerificationCode: String? { nil }
+}
+
+// MARK: - 真实账号网关实现
+
+/// 对接原版 MG Live 账号网关 `https://capi-pv.saicmotor.com/app-mp/`。
+///
+/// 2026-12-26 抓包实测（原版 MGProject_PD/2.2.9，iOS 18.0）：
+/// - 发送验证码：`POST uais/1.1/graphicVerificationV2`，需要网易易盾图形验证 `NECaptchaValidate`、
+///   `captchaId` 以及加密后的 `mobilePhone`；复刻版没有易盾 SDK，故不代发短信，
+///   改为提示用户在原版 MG Live 获取验证码后回来填写。
+/// - 验证码登录：`POST uais/1.0/quickLoginByVcodeV2`，body 为 `data=<urlencoded JSON>`（明文），
+///   返回 `data.loginData.token` / `user_id` / `expiry_time`（毫秒）；实测不校验 `Sign` 头。
+struct LiveAuthService: AuthService {
+    let canSendCode = false
+    let isDemoMode = false
+    var demoVerificationCode: String? { nil }
+
+    private let baseURL = "https://capi-pv.saicmotor.com/app-mp/"
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func sendCode(to phone: String) async throws {
+        guard MockAuthService.isValidPhone(phone) else { throw AuthError.invalidPhone }
+        throw AuthError.sendCodeUnavailable
+    }
+
+    func login(phone: String, code: String) async throws -> UserSession {
+        guard MockAuthService.isValidPhone(phone) else { throw AuthError.invalidPhone }
+        guard code.count == 6 else { throw AuthError.invalidCode }
+
+        let timestamp = LiveAPIClient.millisecondTimestamp()
+        let payload: [String: Any] = [
+            "uuid": Self.uuid,
+            "mobile_type": Self.deviceModel,
+            "phone": phone,
+            "mobile_brand": Self.deviceModel,
+            "app_version": "3",
+            "deviceId": Self.deviceId,
+            "phoneName": "iPhone",
+            "vcode": code,
+            "appType": "MG",
+            "sid": "",
+            "platformType": "ios",
+            "brandCode": 2,
+            "os_version": Self.osVersion
+        ]
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else {
+            throw AuthError.invalidResponse
+        }
+        let jsonString = String(decoding: jsonData, as: UTF8.self)
+        let encodedForm = "data=" + LiveAPIClient.formEncode(jsonString)
+        guard let url = URL(string: baseURL + "uais/1.0/quickLoginByVcodeV2") else {
+            throw AuthError.network
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpBody = encodedForm.data(using: .utf8)
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        request.setValue("zh-cn", forHTTPHeaderField: "Accept-Language")
+        request.setValue("mgapp", forHTTPHeaderField: "App-Type")
+        request.setValue("2", forHTTPHeaderField: "Brandcode")
+        request.setValue("MG", forHTTPHeaderField: "Channelid")
+        request.setValue("ehs", forHTTPHeaderField: "Model")
+        request.setValue("iOS", forHTTPHeaderField: "Os")
+        request.setValue(Self.osVersion, forHTTPHeaderField: "Osversion")
+        request.setValue("2.2.9", forHTTPHeaderField: "Versioncode")
+        request.setValue("MGProject_PD/2.2.9 (iPhone; iOS \(Self.osVersion); Scale/3.00)", forHTTPHeaderField: "User-Agent")
+        request.setValue("App", forHTTPHeaderField: "X-Client-Id")
+        request.setValue(Self.uuid, forHTTPHeaderField: "Uuid")
+        request.setValue(timestamp, forHTTPHeaderField: "timestamp")
+        request.setValue("T", forHTTPHeaderField: "Watch-Man-Check-Flag")
+        request.setValue("IOS", forHTTPHeaderField: "Watch-Man-Check-Type")
+        request.setValue(phone, forHTTPHeaderField: "Watch-Man-Mobile")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw AuthError.network
+        }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw AuthError.network
+        }
+        guard let raw = try? JSONSerialization.jsonObject(with: data),
+              let object = raw as? [String: Any] else {
+            throw AuthError.invalidResponse
+        }
+        if let err = object["err_resp"] as? [String: Any] {
+            let message = (err["msg"] as? String) ?? (err["desc"] as? String) ?? "登录失败，请稍后重试"
+            throw AuthError.server(message)
+        }
+        guard let dataObject = object["data"] as? [String: Any] else {
+            throw AuthError.invalidResponse
+        }
+        if let ok = dataObject["loginResult"] as? Bool, !ok {
+            throw AuthError.invalidCode
+        }
+        guard let loginData = dataObject["loginData"] as? [String: Any],
+              let token = loginData["token"] as? String, !token.isEmpty,
+              let userId = LiveAPIClient.text(loginData["user_id"]), !userId.isEmpty else {
+            throw AuthError.invalidResponse
+        }
+
+        let mobile = (loginData["mobile"] as? String) ?? phone
+        let nickname = (loginData["nick_name"] as? String)?.nilIfEmpty ?? "MG 车主"
+        let expiryDate: Date?
+        if let ms = (loginData["expiry_time"] as? NSNumber)?.doubleValue, ms > 0 {
+            expiryDate = Date(timeIntervalSince1970: ms / 1000)
+        } else {
+            expiryDate = nil
+        }
+
+        return UserSession(
+            phone: mobile,
+            userId: userId,
+            nickname: nickname,
+            token: token,
+            loginMethod: .sms,
+            loginAt: Date(),
+            expiryDate: expiryDate
+        )
+    }
+
+    func oneClickLogin() async throws -> UserSession {
+        throw AuthError.carrierFailed
+    }
+
+    // MARK: 设备参数
+
+    private static let osVersion: String = {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion)"
+    }()
+
+    /// 与原版抓包一致的设备型号（仅用于网关设备记录）
+    private static let deviceModel: String = {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let mirror = Mirror(reflecting: systemInfo.machine)
+        let identifier = mirror.children.reduce(into: "") { result, element in
+            guard let value = element.value as? Int8, value != 0 else { return }
+            result.append(Character(UnicodeScalar(UInt8(value))))
+        }
+        return identifier.isEmpty ? "iPhone" : identifier
+    }()
+
+    /// 与原包一致的固定 Uuid（与 LiveAPIClient 共用同一个本机持久值）
+    private static let uuid: String = {
+        let key = "mglive.live.uuid.v1"
+        if let saved = UserDefaults.standard.string(forKey: key) { return saved }
+        let value = UUID().uuidString
+        UserDefaults.standard.set(value, forKey: key)
+        return value
+    }()
+
+    /// 登录接口的 deviceId：32 位小写十六进制，本机持久化
+    private static let deviceId: String = {
+        let key = "mglive.auth.deviceId.v1"
+        if let saved = UserDefaults.standard.string(forKey: key) { return saved }
+        let value = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        UserDefaults.standard.set(value, forKey: key)
+        return value
+    }()
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 // MARK: - 本地 Mock 实现
@@ -47,6 +245,10 @@ final class MockAuthService: AuthService {
     static let demoCode = "123456"
     static let demoCarrierPhone = "13800008000"
     static let demoCarrierMasked = "138****8000"
+
+    let canSendCode = true
+    let isDemoMode = true
+    var demoVerificationCode: String? { Self.demoCode }
 
     static func isValidPhone(_ phone: String) -> Bool {
         phone.range(of: "^1[3-9]\\d{9}$", options: .regularExpression) != nil
@@ -77,7 +279,6 @@ final class MockAuthService: AuthService {
     private static func makeSession(phone: String, method: LoginMethod) -> UserSession {
         let token = "mock_" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         return UserSession(
-            id: UUID(),
             phone: phone,
             nickname: "MG 车主",
             token: token,

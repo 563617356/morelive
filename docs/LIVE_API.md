@@ -22,6 +22,21 @@
 | `14751` | 你无权使用车辆，请咨询车主或联系客服 | 原样显示在 HUD / 同步失败条（授权用户常见） |
 | `500` | 后台出错，休息一下 | 多为参数缺失或服务端异常（如 `queryMsgV3` 不带 `msgCat`） |
 
+## 1.1 账号网关与登录（2026-12-26 实测）
+
+- Base：`https://capi-pv.saicmotor.com/app-mp/`（登录 / 账号接口；登录换到的 `token` / `user_id` 同样可用于 `mp.ebanma.com` 车况接口）
+- 发送验证码：`POST uais/1.1/graphicVerificationV2`
+  - body：`data=<urlencoded JSON>`，字段：`NECaptchaValidate`（网易易盾图形验证 token）、`captchaId`、`brandCode: 2`、`mobilePhone`（加密串）
+  - 响应：`{"data":{"send":"true"}}`；校验失败返回 `err_resp.code = 21102 校验失败`
+  - 依赖易盾 SDK 与手机号加密，复刻版不代发短信（用户在原版 MG Live 获取验证码）
+- 验证码登录：`POST uais/1.0/quickLoginByVcodeV2`
+  - body：`data=<urlencoded JSON>`（明文），关键字段：`phone`、`vcode`、`uuid`、`deviceId`、`mobile_type` / `mobile_brand`（机型标识）、`phoneName`、`app_version: "3"`、`appType: "MG"`、`platformType: "ios"`、`brandCode: 2`、`os_version`、`sid: ""`
+  - 请求头：`Uuid`、`timestamp`、`X-Client-Id: App`、`Watch-Man-Check-Flag: T`、`Watch-Man-Check-Type: IOS`、`Watch-Man-Mobile` 等；实测**不校验 `Sign` 头**
+  - 成功响应：`data.loginData` 含 `token`（`*-prod_SAIC`）、`user_id`、`mobile`、`user_name`、`expiry_time`（毫秒）、`loginResult: true`；顶层另有 `mv_code`
+  - 失败响应：`err_resp`（例：无效手机号 / 验证码返回 `code: 50080` 及中文提示）
+- 复刻版接入：`LiveAuthService.login` 调 `quickLoginByVcodeV2` → `AuthStore.login` 在写入会话前用 `token` + `user_id` 调 `GarageStore.connectLive` → 真实车况；`LiveAuthService.sendCode` 抛 `AuthError.sendCodeUnavailable`，UI 引导去原版 App 拿验证码。
+- 登录后账号侧（仅记录，未接入）：`GET user/1.1/getOutSideServiceToken`（外部服务 JWT）、`POST user/2.0/findUserInfo`、`POST uais/1.1/fetchCcmUserInfoV2`、`POST user/1.0/registDeviceIdV2`。
+
 ## 2. 接口总览
 
 ### 2.1 已接入的只读接口（客户端 + 映射 + 界面）

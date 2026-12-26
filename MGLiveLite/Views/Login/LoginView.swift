@@ -25,7 +25,7 @@ enum AgreementDoc: String, Identifiable, CaseIterable {
             本应用为个人学习用途的界面复刻演示版本，仅保留「爱车」与「消息」相关功能，不提供商城、服务、发现及广告内容。应用内的车辆状态、远程车控、充电过程与消息均为本地模拟数据，所有操作仅在本机生效，不会向任何服务器发送指令。
 
             二、账号说明
-            登录仅用于演示账号体系：短信验证码固定为 123456，不会向您的手机发送真实短信；登录态仅保存在本机，卸载应用或退出登录后即被清除。请勿将本应用用于任何真实车辆控制场景。
+            本应用为非官方个人学习复刻版。手机号登录会将手机号与验证码提交至上汽名爵账号网关以换取登录凭证；短信验证码需在「原版 MG Live」获取，本应用不代发短信。登录态仅保存在本机，退出登录或卸载应用后即被清除。请勿将本应用用于任何真实车辆控制场景。
 
             三、使用规范
             您理解并同意，本应用按「现状」提供，不对模拟数据的准确性、完整性作任何承诺。因依赖本应用演示数据而产生的任何直接或间接损失，开发者不承担责任。
@@ -38,7 +38,7 @@ enum AgreementDoc: String, Identifiable, CaseIterable {
             MG 爱车隐私政策（演示文本）
 
             一、我们收集的信息
-            演示版本不会收集、上传或共享您的任何个人信息。您输入的手机号仅保存在本机用于展示登录态，验证码为本地校验，不会经由网络传输。
+            本应用不会向开发者或第三方收集、上传您的个人信息。使用手机号登录时，您输入的手机号与验证码会直接发送至上汽名爵官方账号网关（capi-pv.saicmotor.com、mp.ebanma.com）用于身份验证与车辆数据查询，开发者的服务器不参与接收或存储这些信息。
 
             二、权限使用说明
             本应用未申请定位、通讯录、相机、相册、麦克风等权限；车辆状态与消息数据由本地演示数据生成，不读取真实车辆或账号信息。
@@ -202,10 +202,17 @@ private struct OneClickLoginView: View {
                 .font(.mg(18, .bold))
                 .foregroundStyle(Theme.ink)
 
-            Text("将使用本机号码 \(MockAuthService.demoCarrierMasked) 验证并登录")
-                .font(.mg(12))
-                .foregroundStyle(Theme.inkSecondary)
-                .multilineTextAlignment(.center)
+            if auth.isDemoMode {
+                Text("将使用本机号码 \(MockAuthService.demoCarrierMasked) 验证并登录")
+                    .font(.mg(12))
+                    .foregroundStyle(Theme.inkSecondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                Text("一键登录需运营商取号 SDK（复刻版未接入）\n请使用「其他手机号登录」")
+                    .font(.mg(12))
+                    .foregroundStyle(Theme.inkSecondary)
+                    .multilineTextAlignment(.center)
+            }
         }
     }
 
@@ -275,7 +282,7 @@ private struct OneClickLoginView: View {
             AgreementBar(agreed: $agreed, onOpen: onOpenDoc)
                 .padding(.top, 2)
 
-            Text("演示环境不会发送真实短信 · 登录态仅保存在本机")
+            Text(auth.isDemoMode ? "演示环境不会发送真实短信 · 登录态仅保存在本机" : "手机号登录直连 MG Live 账号网关 · 凭证仅保存在本机")
                 .font(.mg(10))
                 .foregroundStyle(Theme.tertiary)
         }
@@ -315,6 +322,7 @@ private struct OneClickLoginView: View {
 
 private struct PhoneLoginView: View {
     @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var store: GarageStore
     @Binding var agreed: Bool
     let onBack: () -> Void
     let onOpenDoc: (AgreementDoc) -> Void
@@ -455,9 +463,14 @@ private struct PhoneLoginView: View {
     private var subtitle: String {
         switch phase {
         case .phone:
-            return "未注册的手机号验证后将自动创建账号"
+            return auth.canSendCode
+                ? "未注册的手机号验证后将自动创建账号"
+                : "输入手机号后点「下一步」，再到原版 MG Live 获取短信验证码"
         case .code:
-            return "验证码已发送至 +86 \(MockAuthService.mask(phone))"
+            if auth.canSendCode {
+                return "验证码已发送至 +86 \(MockAuthService.mask(phone))"
+            }
+            return "请输入原版 MG Live 发到 +86 \(MockAuthService.mask(phone)) 的 6 位验证码"
         }
     }
 
@@ -547,33 +560,62 @@ private struct PhoneLoginView: View {
 
                 Spacer()
 
-                Button(action: resendCode) {
-                    Text(countdown > 0 ? "\(countdown)s 后重发" : "重新获取验证码")
+                if auth.canSendCode {
+                    Button(action: resendCode) {
+                        Text(countdown > 0 ? "\(countdown)s 后重发" : "重新获取验证码")
+                            .font(.mg(12, .semibold))
+                            .foregroundStyle(countdown > 0 ? Theme.tertiary : Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(countdown > 0 || auth.isAuthenticating)
+                } else {
+                    Text("验证码请到原版 MG Live 获取")
                         .font(.mg(12, .semibold))
-                        .foregroundStyle(countdown > 0 ? Theme.tertiary : Theme.accent)
+                        .foregroundStyle(Theme.tertiary)
                 }
-                .buttonStyle(.plain)
-                .disabled(countdown > 0 || auth.isAuthenticating)
             }
         }
-        .onAppear { startCountdown() }
+        .onAppear {
+            if auth.canSendCode { startCountdown() }
+        }
     }
 
+    @ViewBuilder
     private var demoHint: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle.fill")
-                .font(.system(size: 11, weight: .semibold))
-            Text("演示环境验证码 \(MockAuthService.demoCode)，已自动填入")
-                .font(.mg(11))
+        if let demo = auth.demoVerificationCode {
+            HStack(spacing: 6) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("演示环境验证码 \(demo)，已自动填入")
+                    .font(.mg(11))
+            }
+            .foregroundStyle(Theme.inkSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(hex: 0xFFF6E8))
+            )
+        } else {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.top, 1)
+                Text("复刻版不代发短信：请在原版 MG Live 登录页用本机号获取验证码，再回到这里填入")
+                    .font(.mg(11))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Theme.inkSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(hex: 0xFFF6E8))
+            )
         }
-        .foregroundStyle(Theme.inkSecondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(hex: 0xFFF6E8))
-        )
     }
 
     // MARK: 主按钮
@@ -606,7 +648,8 @@ private struct PhoneLoginView: View {
     private var primaryTitle: String {
         switch phase {
         case .phone:
-            return auth.isAuthenticating ? "正在发送验证码…" : "获取验证码"
+            if auth.isAuthenticating { return "正在发送验证码…" }
+            return auth.canSendCode ? "获取验证码" : "下一步"
         case .code:
             return auth.isAuthenticating ? "正在登录…" : "登录"
         }
@@ -640,6 +683,14 @@ private struct PhoneLoginView: View {
             return
         }
         errorMessage = nil
+        // 真实模式：复刻版不代发短信（原版依赖易盾图形验证），直接进入验证码输入，由用户在原版 App 获取
+        guard auth.canSendCode else {
+            withAnimation(.easeInOut(duration: 0.22)) {
+                phase = .code
+                if !isResend { code = "" }
+            }
+            return
+        }
         Task {
             do {
                 try await auth.sendCode(to: phone)
@@ -661,6 +712,10 @@ private struct PhoneLoginView: View {
             showError("请先阅读并同意《用户协议》与《隐私政策》")
             return
         }
+        guard auth.canSendCode else {
+            showError(AuthError.sendCodeUnavailable.localizedDescription)
+            return
+        }
         requestCode(isResend: true)
     }
 
@@ -672,7 +727,11 @@ private struct PhoneLoginView: View {
         errorMessage = nil
         Task {
             do {
-                try await auth.login(phone: phone, code: code)
+                try await auth.login(phone: phone, code: code) { session in
+                    guard let userId = session.userId, !session.token.isEmpty else { return }
+                    let config = LiveConfig(token: session.token, userId: userId, vin: "")
+                    try await store.connectLive(config)
+                }
             } catch {
                 showError(error.localizedDescription)
             }
@@ -681,11 +740,12 @@ private struct PhoneLoginView: View {
 
     /// 演示环境：发送验证码后自动填入 123456，仍需用户点击「登录」
     private func autoFillDemoCode() {
+        guard let demo = auth.demoVerificationCode else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 650_000_000)
             guard phase == .code, code.isEmpty else { return }
             withAnimation(.easeInOut(duration: 0.15)) {
-                code = MockAuthService.demoCode
+                code = demo
             }
         }
     }
@@ -887,4 +947,5 @@ struct AgreementSheet: View {
 #Preview {
     LoginView()
         .environmentObject(AuthStore())
+        .environmentObject(GarageStore())
 }

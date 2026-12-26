@@ -4,6 +4,14 @@
 
 数据来源：原包静态逆向出的 627 条 `api_paths`（`MG Live 2.3.1`）+ 2026-12-21 路由器协作抓包实测的 102 条请求（流程见 [`CAPTURE_PLAYBOOK.md`](CAPTURE_PLAYBOOK.md)）+ **2026-12-25 车主账号（`relation=1`）抓包实测的 35 条请求 / 14 个接口**。
 
+> ### 2026-12-26 更新：登录链路已抓到并接入验证码登录
+>
+> 用临时 `domains='*'` 抓到原版 `MGProject_PD/2.2.9`（iOS 18.0）的手机号验证码登录完整链路，**登录/账号接口在 `capi-pv.saicmotor.com/app-mp/`**（不是 `mp.ebanma.com`）：
+>
+> - `POST uais/1.1/graphicVerificationV2`：发送短信验证码；入参 `data` 含 `NECaptchaValidate`（网易易盾图形验证）、`brandCode=2`、`mobilePhone`（加密串）、`captchaId`；成功返回 `{"data":{"send":"true"}}`。复刻版没有易盾 SDK，**不代发短信**。
+> - `POST uais/1.0/quickLoginByVcodeV2`：验证码登录；入参 `data` 为明文 JSON（`phone` / `vcode` / `uuid` / `deviceId` / `platformType` / `os_version` 等）；响应 `data.loginData` 返回 `token`、`user_id`、`expiry_time`（毫秒）。实测不带 `Sign` 头也能调用；**已接入 `LiveAuthService`**。
+> - 登录后账号侧接口：`GET user/1.1/getOutSideServiceToken`、`POST user/2.0/findUserInfo`、`POST uais/1.1/fetchCcmUserInfoV2`、`POST user/1.0/registDeviceIdV2`（复刻版未依赖，仅记录）。
+>
 > ### 2026-12-25 更新：车主账号（`relation = "1"`）实测结果
 >
 > 本轮用**车主账号**抓包，以下旧结论被更新（完整字段见 [`LIVE_API.md`](LIVE_API.md)）：
@@ -111,20 +119,25 @@
 
 ---
 
-## 3. 真实登录链路（未联调）
+## 3. 真实登录链路（2026-12-26 已联调）
 
-复刻版目前登录是本地 Mock 存 session；真实网关靠用户从原 App 抓 token 后手动填入。以下登录相关接口在静态逆向中确认存在，但**没有真实调用过**（未发真实验证码，避免触发风控 / 骚扰）：
+账号网关：`https://capi-pv.saicmotor.com/app-mp/`（与车况网关 `mp.ebanma.com` 不同）；登录换到的 `token` / `user_id` 同时在两个网关通用。
 
 | 方法 | 路径 | 用途 | 状态 |
 |---|---|---|---|
-| — | `uais/1.0/mpOneClickLogin` | 一键登录（运营商取号） | 仅路径，需运营商 + 原包签名 SDK，复刻版无法复现 |
-| — | `uais/1.0/verifyCode2Mobile` | 发送短信验证码 | 仅路径，参数（手机号 / 场景码 / 图形验证码）未确认 |
-| — | `uais/1.0/quickLoginByVcodeV2` | 验证码登录 | 仅路径，返回体（token / userId 字段名）未确认 |
-| — | `user/1.0/loginV2` | 账号登录 | 仅路径 |
+| POST | `uais/1.1/graphicVerificationV2` | 发送短信验证码（需易盾图形验证 + 加密手机号） | ✅ 已抓到真实请求；复刻版**不代发短信**（无易盾 SDK），由用户在原版 MG Live 获取验证码 |
+| POST | `uais/1.0/quickLoginByVcodeV2` | 验证码登录（明文 `data` JSON） | ✅ 已接入 `LiveAuthService`：返回 `data.loginData.token / user_id / expiry_time`；实测不校验 `Sign` |
+| GET | `user/1.1/getOutSideServiceToken` | 外部服务 JWT | 仅记录，未接入 |
+| POST | `user/2.0/findUserInfo` | 用户资料 | 仅记录，未接入 |
+| POST | `uais/1.1/fetchCcmUserInfoV2` | CCM 用户信息（积分 / 等级） | 仅记录，未接入 |
+| POST | `user/1.0/registDeviceIdV2` | 登录后注册设备 ID | 仅记录，未接入 |
+| — | `uais/1.0/mpOneClickLogin` | 一键登录（运营商取号） | 未接入：需运营商 + 原包签名 SDK |
+| — | `uais/1.0/verifyCode2Mobile` | 旧发送验证码路径 | 已探测存在但返回 `14752 用户无操作权限`，不使用 |
+| — | `user/1.0/loginV2` | 账号密码登录 | 仅路径 |
 | — | `thirdToken/1.0/thirdLogin` | 第三方登录（微信 / Apple） | 仅路径 |
 | — | （退出登录） | 使 token 失效 | 未确认路径；复刻版退出仅清本地 |
 
-补齐方式：在原 App 用短信验证码登录一次并通过抓包链路抓完整链路，看 `verifyCode2Mobile` 与 `quickLoginByVcodeV2` 的请求参数和响应；之后可在复刻版新增 `LiveAuthService` 直接对接（`LiveConfig.token` 改为登录响应返回值），UI 无需改。
+登录成功后 `AuthStore.login` 在写入会话前调用 `GarageStore.connectLive(LiveConfig(token:userId:))`，因此真实验证码登录会直接切换到真实车况与消息；连接失败不会留下「已登录但仍是 Mock 数据」的会话。发送验证码按钮在真实模式下变为「下一步」，页面提示去原版 MG Live 获取验证码。
 
 ---
 
@@ -164,7 +177,7 @@
 | ① | **车主账号（`relation = 1`）的 token** | 车控成功体、`getFuncByVin` 权限差异、`vehicle_alerts`、充电控制、哨兵开关 | ✅ 2026-12-25 已用车主账号补抓一轮只读接口（见顶部更新块）；车控 / 充电 / 哨兵控制成功体仍未录制，需按 ③ 实际点按 |
 | ② | **在原 App 真正点一次「全部已读」+ 打开一条消息详情** | `updateReadV2` 的真实参数 | 路由器协作抓包链路 + 手机操作，5 分钟 |
 | ③ | **在原 App 真正点一次「开始充电 / 设置充电上限 / 哨兵开关」**（需车主账号） | `chargeControl`、`chargeSetting`、`sentinelCtrlReq` 的参数与成功响应 | 同 ①，抓包时特意点这几个按钮 |
-| ④ | **抓一次 App 发短信验证码 → 输码登录** | `verifyCode2Mobile`、`quickLoginByVcodeV2`、`user/1.0/loginV2` 的真实参数，可把复刻版登录接成真实链路 | 抓包链路 + 手机号登录一次（注意会有真实验证码短信） |
+| ④ | ~~抓一次 App 发短信验证码 → 输码登录~~ | `quickLoginByVcodeV2` 已接入；验证码需在原版 App 获取（发码依赖易盾图形验证） | ✅ 2026-12-26 已完成抓包与接入（见顶部更新块） |
 | ⑤ | 对照原包「车辆健康 / 保养」页抓包 | 保养剩余、SOH 等字段 | 同 ① |
 
 ---
