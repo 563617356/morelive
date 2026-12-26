@@ -11,6 +11,10 @@ enum AuthError: LocalizedError, Equatable {
     case busy
     case carrierFailed
     case sendCodeUnavailable
+    case sendCodeFailed
+    case captchaCancelled
+    case captchaTimeout
+    case captchaFailed(String)
     case server(String)
     case invalidResponse
 
@@ -29,7 +33,15 @@ enum AuthError: LocalizedError, Equatable {
         case .carrierFailed:
             return "复刻版未接入运营商一键登录，请使用手机号验证码登录"
         case .sendCodeUnavailable:
-            return "复刻版不代发短信：请先在原版 MG Live 获取验证码，再回到这里填写"
+            return "当前环境不支持在 App 内发送验证码，请先在原版 MG Live 获取验证码，再回到这里填写"
+        case .sendCodeFailed:
+            return "发送验证码失败，请稍后重试"
+        case .captchaCancelled:
+            return "已取消图形验证，验证码未发送"
+        case .captchaTimeout:
+            return "图形验证超时，请重试"
+        case .captchaFailed(let message):
+            return message
         case .server(let message):
             return message
         case .invalidResponse:
@@ -43,7 +55,7 @@ enum AuthError: LocalizedError, Equatable {
 /// 登录相关能力抽象。默认实现为 `LiveAuthService`（对接原版 MG Live 账号网关）；
 /// 本地预览 / 演示可传入 `MockAuthService`（验证码固定 123456）。
 protocol AuthService {
-    /// 是否支持在 App 内发送短信验证码。原版接口依赖网易易盾图形验证，复刻版为 false。
+    /// 是否支持在 App 内发送短信验证码（通过内置网易易盾 SDK 取 `NECaptchaValidate` 后直连发码接口）
     var canSendCode: Bool { get }
     /// 是否为演示模式（决定界面是否展示演示验证码 / 一键登录文案）
     var isDemoMode: Bool { get }
@@ -68,14 +80,17 @@ extension AuthService {
 
 /// 对接原版 MG Live 账号网关 `https://capi-pv.saicmotor.com/app-mp/`。
 ///
-/// 2026-12-26 抓包实测（原版 MGProject_PD/2.2.9，iOS 18.0）：
-/// - 发送验证码：`POST uais/1.1/graphicVerificationV2`，需要网易易盾图形验证 `NECaptchaValidate`、
-///   `captchaId` 以及加密后的 `mobilePhone`；复刻版没有易盾 SDK，故不代发短信，
-///   改为提示用户在原版 MG Live 获取验证码后回来填写。
+/// 2026-12-26 抓包 + 原版 2.3.1（已解密 IPA）逆向：
+/// - 发送验证码：`POST uais/1.1/graphicVerificationV2`，`data=<urlencoded pretty JSON>`，字段：
+///   `NECaptchaValidate`（网易易盾 token）、`captchaId`（`b4800c43901c4113856a95938560ae0a`）、
+///   `brandCode: 2`、`mobilePhone`（`RMHelper -encryptText:error:`：`URLEncode(base64(IV‖AES-128-CBC/PKCS7(手机号)))`，
+///   密钥 `RMR3mP1qR7xL2nVz`）。请求头带 `Sign`：`base64url(HMAC-SHA256("7348a8950be64ed280e88ce9",
+///   sorted(["/app-mp/uais/1.1/graphicVerificationV2", timestamp, dataJSON, "mgapp"]).joined()))`
+///   与 `X-Saic-Security-Version: v1`；成功返回 `data.send == "true"`。
 /// - 验证码登录：`POST uais/1.0/quickLoginByVcodeV2`，body 为 `data=<urlencoded JSON>`（明文），
 ///   返回 `data.loginData.token` / `user_id` / `expiry_time`（毫秒）；实测不校验 `Sign` 头。
 struct LiveAuthService: AuthService {
-    let canSendCode = false
+    let canSendCode = true
     let isDemoMode = false
     var demoVerificationCode: String? { nil }
 
@@ -88,7 +103,80 @@ struct LiveAuthService: AuthService {
 
     func sendCode(to phone: String) async throws {
         guard MockAuthService.isValidPhone(phone) else { throw AuthError.invalidPhone }
-        throw AuthError.sendCodeUnavailable
+        // ① 网易易盾图形验证（原版 MGSafetyAuth 同款 captchaId / 10s 超时）→ NECaptchaValidate
+        let validate = try await YiDunCaptcha.shared.fetchValidate()
+        // ② 加密手机号 + 调发码接口
+        try await graphicVerification(phone: phone, validate: validate)
+    }
+
+    /// `POST uais/1.1/graphicVerificationV2`
+    private func graphicVerification(phone: String, validate: String) async throws {
+        let path = "uais/1.1/graphicVerificationV2"
+        let timestamp = LiveAPIClient.millisecondTimestamp()
+        let encryptedPhone = try MGLoginCrypto.encryptPhone(phone)
+        let payload: [String: Any] = [
+            "NECaptchaValidate": validate,
+            "brandCode": 2,
+            "mobilePhone": encryptedPhone,
+            "captchaId": YiDunCaptcha.captchaId
+        ]
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) else {
+            throw AuthError.invalidResponse
+        }
+        let jsonString = String(decoding: jsonData, as: UTF8.self)
+        let sign = MGLoginCrypto.sign(path: "/app-mp/" + path, timestamp: timestamp, json: jsonString)
+        let encodedForm = "data=" + LiveAPIClient.formEncode(jsonString)
+        guard let url = URL(string: baseURL + path) else { throw AuthError.network }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpBody = encodedForm.data(using: .utf8)
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        request.setValue("zh-cn", forHTTPHeaderField: "Accept-Language")
+        request.setValue("mgapp", forHTTPHeaderField: "App-Type")
+        request.setValue("2", forHTTPHeaderField: "Brandcode")
+        request.setValue("MG", forHTTPHeaderField: "Channelid")
+        request.setValue("ehs", forHTTPHeaderField: "Model")
+        request.setValue("iOS", forHTTPHeaderField: "Os")
+        request.setValue(Self.osVersion, forHTTPHeaderField: "Osversion")
+        request.setValue("2.2.9", forHTTPHeaderField: "Versioncode")
+        request.setValue("MGProject_PD/2.2.9 (iPhone; iOS \(Self.osVersion); Scale/3.00)", forHTTPHeaderField: "User-Agent")
+        request.setValue("App", forHTTPHeaderField: "X-Client-Id")
+        request.setValue("v1", forHTTPHeaderField: "X-Saic-Security-Version")
+        request.setValue(Self.uuid, forHTTPHeaderField: "Uuid")
+        request.setValue(timestamp, forHTTPHeaderField: "Timestamp")
+        request.setValue(sign, forHTTPHeaderField: "Sign")
+        request.setValue("T", forHTTPHeaderField: "Watch-Man-Check-Flag")
+        request.setValue("IOS", forHTTPHeaderField: "Watch-Man-Check-Type")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw AuthError.network
+        }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw AuthError.sendCodeFailed
+        }
+        guard let raw = try? JSONSerialization.jsonObject(with: data),
+              let object = raw as? [String: Any] else {
+            throw AuthError.invalidResponse
+        }
+        if let err = object["err_resp"] as? [String: Any] {
+            let message = (err["msg"] as? String) ?? (err["desc"] as? String) ?? "发送验证码失败，请稍后重试"
+            throw AuthError.server(message)
+        }
+        if let dataObject = object["data"] as? [String: Any] {
+            let send = LiveAPIClient.text(dataObject["send"]) ?? ""
+            if send == "true" || send == "1" { return }
+        }
+        let code = LiveAPIClient.text(object["code"]) ?? ""
+        if code == "200" || code == "0" { return }
+        let message = (object["msg"] as? String) ?? (object["message"] as? String) ?? (object["err_msg"] as? String)
+        throw AuthError.server(message ?? "发送验证码失败，请稍后重试")
     }
 
     func login(phone: String, code: String) async throws -> UserSession {

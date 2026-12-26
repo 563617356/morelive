@@ -21,6 +21,14 @@ targets:
       - path: MGLiveLite
         excludes:
           - "Info.plist"
+      - path: Vendor/NTESVerifyCodeResources.bundle
+        type: folder
+    dependencies:
+      - framework: Vendor/VerifyCode.xcframework
+        embed: false
+      - sdk: WebKit.framework
+      - sdk: JavaScriptCore.framework
+      - sdk: SystemConfiguration.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mglive.lite
@@ -34,6 +42,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_PREVIEWS: YES
         SUPPORTS_MACCATALYST: NO
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
         SWIFT_EMIT_LOC_STRINGS: NO
 
 schemes:
