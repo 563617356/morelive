@@ -12,7 +12,7 @@
 
 | | 内容 |
 |---|---|
-| ✅ 保留 | **登录 / 账号**：未登录先进入登录页（一键登录主页面 + 手机号验证码登录两段式），协议勾选与《用户协议》《隐私政策》弹窗；**手机号验证码登录已对接真实账号网关**（`capi-pv.saicmotor.com` 的 `quickLoginByVcodeV2`，需在原版 MG Live 获取验证码；登录成功后自动拉取真实车况与消息）；保留 **「已抓取 Token？连接真实账号」入口**（粘贴 token / userId / 可选 VIN）与本地演示；登录态持久化（UserDefaults，有效期取服务端 `expiry_time`），爱车页右上角头像进入「账号」面板查看登录方式 / 时间 / 有效期 / 绑定车辆、切换数据来源（Mock ⇄ 真实接口）并退出登录；退出即清除 Token 与演示车控状态 |
+| ✅ 保留 | **登录 / 账号**：未登录先进入登录页（一键登录主页面 + 手机号验证码登录两段式），协议勾选与《用户协议》《隐私政策》弹窗；**手机号验证码登录已对接真实账号网关**（App 内直发验证码：内置网易易盾图形验证 + 加密手机号调 `capi-pv.saicmotor.com` 的 `graphicVerificationV2`，再调 `quickLoginByVcodeV2` 登录；登录成功后自动拉取真实车况与消息）；保留 **「已抓取 Token？连接真实账号」入口**（粘贴 token / userId / 可选 VIN）与本地演示；登录态持久化（UserDefaults，有效期取服务端 `expiry_time`），爱车页右上角头像进入「账号」面板查看登录方式 / 时间 / 有效期 / 绑定车辆、切换数据来源（Mock ⇄ 真实接口）并退出登录；退出即清除 Token 与演示车控状态 |
 | ✅ 保留 | **爱车**：车辆主视觉（续航 / 电量 / 车锁 / 充电状态）、车身状态条、远程车控（8 项）、充电中心（上限 / 开始停止 / 进度模拟）、车辆健康（部件状态 + 胎压 + 保养提醒）、最近消息、车辆状态详情 Sheet（车身 / 舒适安全 / 胎压 / 车辆信息 / 刷新）、双车辆切换；**真实模式下**：下拉刷新、同步状态条、账号限制提示（如「授权用户无车控权限」）、真实车控指令（由服务端决定成功或拒绝）；车辆状态 Sheet 追加 **位置与隐私**（GPS / 定位授权 / 隐私 / 告警）、**扩展车况**（12V 电量、充电 / 报警 / FOTA 等原始状态码、车速、PM2.5）、**车辆档案**（车系、客服电话、实名核验、PIN 状态）、**蓝牙钥匙**（状态 / 有效期 / 遥控泊车，不展示密钥）、**能力与资源**（166 项功能权限、组合场景、TTS、MQTT 可用性、车图资源包链接） |
 | ✅ 保留 | **消息**：仅爱车消息（车辆告警 / 远程车控 / 充电提醒 / 保养提醒 / 系统升级 OTA / 哨兵模式）+ 系统通知（账号安全 / 系统通知）；分类筛选（全部 / 车辆 / 系统）、未读角标、全部已读、按时间分组（今天 / 昨天 / 近 7 天 / 更早）、消息详情（进入即已读） |
 | ❌ 移除 | 商城 / 积分 / 优惠券 / 订单 / 商品支付（vmall、pmall、ebanma 商城、支付宝/微信/银联支付 SDK） |
@@ -76,7 +76,9 @@ mglive-lite/
     │   ├── VehicleMessage.swift# 消息模型、8 种消息类型、分类
     │   └── UserSession.swift   # 登录会话模型（脱敏手机号、登录方式、有效期）
     ├── Services/
-    │   ├── AuthService.swift   # 鉴权协议 + LiveAuthService（真实验证码登录）+ MockAuthService（演示）
+    │   ├── AuthService.swift   # 鉴权协议 + LiveAuthService（易盾图形验证 + 发码 + 验证码登录）+ MockAuthService（演示）
+    │   ├── MGLoginCrypto.swift # 原版登录链路加密：手机号 AES-128-CBC（RMR3mP1qR7xL2nVz）+ Sign（HMAC-SHA256）
+    │   ├── YiDunCaptcha.swift  # 网易易盾验证码封装（captchaId / 10s 超时，同原版 MGSafetyAuth）
     │   ├── LiveConfig.swift    # 真实网关配置（token / userId / VIN），只存本机
     │   ├── LiveAPIClient.swift # 真实网关客户端（GET/POST data=JSON、token 头、err_resp 解析）
     │   └── LiveMapper.swift    # 真实响应 → Vehicle / VehicleMessage 字段映射
@@ -112,8 +114,8 @@ mglive-lite/
 ## 4. 登录与 Mock 行为说明
 
 - **登录（未登录先拦截）**：`RootView` 监听 `AuthStore.isLoggedIn`，未登录只显示 `LoginView`，看不到爱车与消息。
-  - **手机号验证码登录（默认真实）**：`AuthStore` 默认使用 `LiveAuthService`。输入 11 位手机号 → 点「下一步」→ 在**原版 MG Live** 登录页获取短信验证码并填入 6 位 → App 调 `POST https://capi-pv.saicmotor.com/app-mp/uais/1.0/quickLoginByVcodeV2` → 用响应 `data.loginData.token` / `user_id` 自动连接 `mp.ebanma.com` 拉取真实车况与消息 → 成功后保存会话并进入爱车页。若连接真实数据失败，不会建立「已登录但仍是 Mock 数据」的会话。
-  - **为什么不代发短信**：原版发送验证码走 `POST uais/1.1/graphicVerificationV2`，需要网易易盾图形验证 `NECaptchaValidate`、`captchaId` 与加密手机号；复刻版未集成易盾 SDK，所以 `canSendCode=false`，主按钮显示「下一步」，页面提示去原版 App 获取验证码。
+  - **手机号验证码登录（默认真实）**：`AuthStore` 默认使用 `LiveAuthService`。输入 11 位手机号 → 点「获取验证码」→ 弹出**网易易盾**图形验证（`captchaId b4800c43901c4113856a95938560ae0a`，10s 超时）→ 通过后 App 调 `POST https://capi-pv.saicmotor.com/app-mp/uais/1.1/graphicVerificationV2`（`mobilePhone` 为 AES-128-CBC 密文，带 `Sign`）发送短信 → 填入 6 位验证码 → 调 `POST uais/1.0/quickLoginByVcodeV2` → 用响应 `data.loginData.token` / `user_id` 自动连接 `mp.ebanma.com` 拉取真实车况与消息 → 成功后保存会话并进入爱车页。若连接真实数据失败，不会建立「已登录但仍是 Mock 数据」的会话。
+  - **手机号加密与签名（逆向自原版 2.3.1）**：`MGLoginCrypto.encryptPhone` = `URLEncode(base64(随机 IV(16B) ‖ AES-128-CBC/PKCS7(手机号)))`，密钥 `RMR3mP1qR7xL2nVz`（原版 `+[RMHelper encryptText:error:]`）；`Sign` = `base64url_nopad(HMAC-SHA256("7348a8950be64ed280e88ce9", sorted(["/app-mp/<path>", Timestamp, dataJSON, "mgapp"]).joined()))`。算法已用抓包密文与签名逐字节校验。
   - **一键登录**：真实模式未接入（点击提示 `AuthError.carrierFailed`）；原版依赖运营商取号 SDK，复刻版不实现。
   - **演示模式（Mock）**：`AuthStore(service: MockAuthService())` 用于预览 / 演示：验证码固定 `123456` 并自动填入，一键登录用 `138****8000`；默认构建不再使用 Mock 登录。
   - **协议前置**：未勾选《用户协议》《隐私政策》时点登录会提示，协议可点开查看说明文本。
@@ -135,11 +137,11 @@ mglive-lite/
 
 ### 5.1 怎么拿到 token / userId
 
-- **方式一（推荐）**：登录页 →「其他手机号登录」→ 输入手机号 →「下一步」→ 到原版 MG Live 获取短信验证码 → 回到复刻版填入并登录。登录接口是账号网关 `capi-pv.saicmotor.com/app-mp/uais/1.0/quickLoginByVcodeV2`，响应 `data.loginData.token` 为 token、`data.loginData.user_id` 为 userId。
+- **方式一（推荐）**：登录页 →「其他手机号登录」→ 输入手机号 →「获取验证码」→ 过网易易盾图形验证（短信由 `uais/1.1/graphicVerificationV2` 发出）→ 填入 6 位验证码登录。登录接口是账号网关 `capi-pv.saicmotor.com/app-mp/uais/1.0/quickLoginByVcodeV2`，响应 `data.loginData.token` 为 token、`data.loginData.user_id` 为 userId。
 - **方式二（粘贴）**：在 `capi-pv.saicmotor.com` 的 `quickLoginByVcodeV2`（或业务网关 `mp.ebanma.com` 的 `user/1.0/loginV2`）响应里取 `token` / `user_id`，登录页点 **「已抓取 Token？连接真实账号」** 粘贴（token 形如 `xxxx-prod_SAIC`，userId 为 14 位数字）→「连接并登录」。
 - 已登录用户也可以在「账号」面板 →「数据来源」→「连接真实账号」进入同一面板。
 
-> 注：原版「发送验证码」接口 `uais/1.1/graphicVerificationV2` 需要网易易盾图形验证与加密手机号，复刻版不代发短信；「一键登录」依赖运营商 SDK，也未接入。
+> 注：「发送验证码」接口 `uais/1.1/graphicVerificationV2` 依赖网易易盾图形验证（已内置 SDK 3.8.7，`Vendor/`）与加密手机号（已还原）；「一键登录」依赖运营商 SDK，仍未接入。
 
 ### 5.2 连接后会发生什么
 
@@ -195,14 +197,14 @@ mglive-lite/
 | 登录页背景 `LoginBg` | `MGLoginModule.bundle/MGLoginModule_login_backgroundImage@3x.png` |
 | 一键登录主视觉 `LoginHero` | `MGLoginModule.bundle/MGLoginModule_login_ip_oneLogin@3x.png`（紫色 MG07） |
 | 登录模块类结构 | `MGLoginViewController` / `MGLoginInputCodeViewController` / `MGOneClickLoginManager` / `MGLoginPresenter` → 一键登录 + 验证码两段式 |
-| 登录接口 | `uais/1.1/graphicVerificationV2`（发码，需易盾）、`uais/1.0/quickLoginByVcodeV2`（登录，已接入）、`uais/1.0/mpOneClickLogin`、`user/1.0/loginV2`、`thirdToken/1.0/thirdLogin` |
+| 登录接口 | `uais/1.1/graphicVerificationV2`（发码，已接入：易盾 + AES 手机号 + Sign）、`uais/1.0/quickLoginByVcodeV2`（登录，已接入）、`uais/1.0/mpOneClickLogin`、`user/1.0/loginV2`、`thirdToken/1.0/thirdLogin` |
 | 车控文案（错误码） | `Localizable.strings` 的 `vehicleControl_*`（1~1003） |
 
 ---
 
 ## 7. 后续扩展（可选）
 
-- **App 内发送验证码**：需集成网易易盾图形验证 SDK 并还原 `graphicVerificationV2` 的 `mobilePhone` 加密逻辑，目前由用户在原版 MG Live 获取验证码。
+- ~~**App 内发送验证码**~~：已完成——内置易盾 SDK 3.8.7 + `MGLoginCrypto`（AES-128-CBC 手机号 / HMAC-SHA256 Sign）。
 - **一键登录**：需运营商取号 SDK 与原包签名，复刻版未实现。
 - **Token 刷新 / 服务端退出登录**：当前仅使用 `quickLoginByVcodeV2` 返回的 token 与其 `expiry_time`；过期后需重新用验证码登录。
 - **未接入的指令**：在 `GarageStore.liveCommandPath` 里补路径、在 `LiveAPIClient` 补参数即可（目前哨兵与充电控制留空，避免误报成功）。
@@ -214,7 +216,7 @@ mglive-lite/
 ## 8. 已知限制
 
 - 云编译已验证模拟器与真机编译通过（Xcode 16.4）；真机产物为**无签名 IPA**，需用 Sideloadly / 爱思助手 / AltStore 自签安装。
-- 登录为本地 Mock：不会发送真实短信，`123456` 为固定演示验证码，一键登录固定使用演示号码 `138****8000`，登录态存 UserDefaults 而非 Keychain。
+- 真实模式会真实发送短信（易盾图形验证 → `graphicVerificationV2`）；仅 `MockAuthService` 演示模式固定 `123456` / `138****8000`，登录态存 UserDefaults 而非 Keychain。
 - 真实模式（Live）需要你自己抓包提供 token；token 过期（服务端 `14101`）后需要重新抓取；该账号若为「授权用户」则车控类接口会被拒绝，仅只读车况与消息可用。
 - 真实接口未返回的字段（保养剩余里程/天数、SOH、充电上限；`getSentinelStatus` 车主账号返回 200 但 5 个字段全为 `null`）在真实模式下显示为「未提供 / 未接入」，不做编造；扩展接口的状态码（`status=3`、`charge_status=1009`、`realname_status=3` 等）只展示原始值，不臆测语义；
 - 数字钥匙（CarKey / NFC）、蓝牙控车、哨兵视频、OTA、地图、语音等依赖系统能力或硬件的内容不在本次复刻范围。

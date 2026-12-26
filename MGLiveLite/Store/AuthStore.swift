@@ -31,7 +31,7 @@ final class AuthStore: ObservableObject {
 
     var isLoggedIn: Bool { session != nil }
 
-    /// App 内是否支持发送短信验证码（真实模式为 false，需在原版 MG Live 获取）
+    /// App 内是否支持发送短信验证码（真实模式：内置网易易盾图形验证后直连发码接口）
     var canSendCode: Bool { service.canSendCode }
     /// 是否演示模式（Mock）
     var isDemoMode: Bool { service.isDemoMode }

@@ -28,13 +28,16 @@
 - 发送验证码：`POST uais/1.1/graphicVerificationV2`
   - body：`data=<urlencoded JSON>`，字段：`NECaptchaValidate`（网易易盾图形验证 token）、`captchaId`、`brandCode: 2`、`mobilePhone`（加密串）
   - 响应：`{"data":{"send":"true"}}`；校验失败返回 `err_resp.code = 21102 校验失败`
-  - 依赖易盾 SDK 与手机号加密，复刻版不代发短信（用户在原版 MG Live 获取验证码）
+  - 手机号加密（原版 `+[RMHelper encryptText:error:]`，逆向自 2.3.1 解密 IPA）：`URLEncode(base64(IV(16B 随机) ‖ AES-128-CBC/PKCS7(手机号 UTF-8)))`，密钥 `RMR3mP1qR7xL2nVz`（已用抓包密文解密出明文手机号验证）
+  - `Sign` 头：`base64url_nopad(HMAC-SHA256("7348a8950be64ed280e88ce9", sorted(["/app-mp/uais/1.1/graphicVerificationV2", Timestamp, dataJSON, "mgapp"]).joined()))`，并带 `X-Saic-Security-Version: v1`
+  - 网易易盾：`captchaId = b4800c43901c4113856a95938560ae0a`，`timeout = 10s`，`alpha = 0.7`，`mode = 2`，`lang = 1`（中文），`frame = CGRectZero`（原版 `MGSafetyAuth` 的 `-manager` 配置）
+  - 复刻版已内置易盾 SDK 3.8.7（`Vendor/VerifyCode.xcframework`），`LiveAuthService.sendCode` 先弹易盾取 `NECaptchaValidate`，再用 `MGLoginCrypto` 加密手机号并签名调本接口
 - 验证码登录：`POST uais/1.0/quickLoginByVcodeV2`
   - body：`data=<urlencoded JSON>`（明文），关键字段：`phone`、`vcode`、`uuid`、`deviceId`、`mobile_type` / `mobile_brand`（机型标识）、`phoneName`、`app_version: "3"`、`appType: "MG"`、`platformType: "ios"`、`brandCode: 2`、`os_version`、`sid: ""`
   - 请求头：`Uuid`、`timestamp`、`X-Client-Id: App`、`Watch-Man-Check-Flag: T`、`Watch-Man-Check-Type: IOS`、`Watch-Man-Mobile` 等；实测**不校验 `Sign` 头**
   - 成功响应：`data.loginData` 含 `token`（`*-prod_SAIC`）、`user_id`、`mobile`、`user_name`、`expiry_time`（毫秒）、`loginResult: true`；顶层另有 `mv_code`
   - 失败响应：`err_resp`（例：无效手机号 / 验证码返回 `code: 50080` 及中文提示）
-- 复刻版接入：`LiveAuthService.login` 调 `quickLoginByVcodeV2` → `AuthStore.login` 在写入会话前用 `token` + `user_id` 调 `GarageStore.connectLive` → 真实车况；`LiveAuthService.sendCode` 抛 `AuthError.sendCodeUnavailable`，UI 引导去原版 App 拿验证码。
+- 复刻版接入：`LiveAuthService.sendCode` = 易盾取 validate → `graphicVerificationV2`；`LiveAuthService.login` 调 `quickLoginByVcodeV2` → `AuthStore.login` 在写入会话前用 `token` + `user_id` 调 `GarageStore.connectLive` → 真实车况。
 - 登录后账号侧（仅记录，未接入）：`GET user/1.1/getOutSideServiceToken`（外部服务 JWT）、`POST user/2.0/findUserInfo`、`POST uais/1.1/fetchCcmUserInfoV2`、`POST user/1.0/registDeviceIdV2`。
 
 ## 2. 接口总览

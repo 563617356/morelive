@@ -683,7 +683,7 @@ private struct PhoneLoginView: View {
             return
         }
         errorMessage = nil
-        // 真实模式：复刻版不代发短信（原版依赖易盾图形验证），直接进入验证码输入，由用户在原版 App 获取
+        // 兜底：若当前鉴权实现不支持 App 内发码（如自定义服务），直接进入验证码输入
         guard auth.canSendCode else {
             withAnimation(.easeInOut(duration: 0.22)) {
                 phase = .code
