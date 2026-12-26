@@ -6,6 +6,7 @@ struct CarHomeView: View {
     @EnvironmentObject private var auth: AuthStore
     @State private var showStatus = false
     @State private var showAccount = false
+    @State private var showVehiclePicker = false
 
     var body: some View {
         NavigationStack {
@@ -48,6 +49,10 @@ struct CarHomeView: View {
                 AccountSheet()
                     .environmentObject(store)
                     .environmentObject(auth)
+            }
+            .sheet(isPresented: $showVehiclePicker) {
+                VehiclePickerSheet()
+                    .environmentObject(store)
             }
         }
     }
@@ -98,33 +103,27 @@ struct CarHomeView: View {
     }
 
     private var vehicleSwitcher: some View {
-        Menu {
-            ForEach(store.vehicles) { vehicle in
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        store.selectVehicle(vehicle.id)
-                    }
-                } label: {
-                    if vehicle.id == store.selectedVehicleID {
-                        Label("\(vehicle.nickname) · \(vehicle.modelName)", systemImage: "checkmark.circle.fill")
-                    } else {
-                        Label("\(vehicle.nickname) · \(vehicle.modelName)", systemImage: "car.fill")
-                    }
-                }
-            }
+        Button {
+            showVehiclePicker = true
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "car.2.fill")
                     .font(.system(size: 12, weight: .semibold))
                 Text("切换车辆")
                     .font(.mg(12, .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Theme.tertiary)
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(Capsule().fill(Color.white))
             .overlay(Capsule().stroke(Color(hex: 0xEEF0F4), lineWidth: 0.6))
+            .contentShape(Capsule())
         }
+        .buttonStyle(PressableCardButtonStyle())
+        .accessibilityLabel("切换车辆")
     }
 
     private var footer: some View {

@@ -17,8 +17,8 @@ struct AccountSheet: View {
                         profileCard(session)
                         infoCard(session)
                         sourceCard
-                        if store.dataSource == .live { liveExtrasCard }
                         logoutButton
+                        if store.dataSource == .live { liveExtrasCard }
                         footnote
                     } else {
                         Text("当前未登录")
@@ -35,6 +35,15 @@ struct AccountSheet: View {
             .navigationTitle("账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showLogoutConfirm = true
+                    } label: {
+                        Text("退出登录")
+                            .font(.mg(14, .semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                         .font(.mg(14, .semibold))
