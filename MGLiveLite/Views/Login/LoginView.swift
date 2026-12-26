@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - 协议文档
 
@@ -339,6 +340,8 @@ private struct PhoneLoginView: View {
     @State private var errorMessage: String?
     @State private var errorTask: Task<Void, Never>?
     @State private var countdownTask: Task<Void, Never>?
+    @State private var showDiagnostics = false
+    @StateObject private var diagnostics = AuthDiagnostics.shared
     @FocusState private var phoneFocused: Bool
 
     var body: some View {
@@ -370,6 +373,9 @@ private struct PhoneLoginView: View {
         .onDisappear {
             errorTask?.cancel()
             countdownTask?.cancel()
+        }
+        .sheet(isPresented: $showDiagnostics) {
+            DiagnosticsSheet()
         }
     }
 
@@ -445,6 +451,24 @@ private struct PhoneLoginView: View {
             } else {
                 demoHint
                     .padding(.top, 14)
+            }
+
+            if !auth.isDemoMode {
+                Button {
+                    errorTask?.cancel()
+                    showDiagnostics = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("诊断日志（\(diagnostics.lines.count)）")
+                            .font(.mg(11, .medium))
+                    }
+                    .foregroundStyle(Theme.tertiary)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
             }
         }
         .padding(22)
@@ -573,6 +597,17 @@ private struct PhoneLoginView: View {
                         .font(.mg(12, .semibold))
                         .foregroundStyle(Theme.tertiary)
                 }
+                Button {
+                    errorTask?.cancel()
+                    showDiagnostics = true
+                } label: {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.inkSecondary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("诊断日志")
             }
         }
         .onAppear {
@@ -762,20 +797,53 @@ private struct PhoneLoginView: View {
         }
     }
 
+    /// 错误提示常驻显示（直到修改输入或再次点击），避免关键错误信息一闪而过漏看
     private func showError(_ text: String) {
         errorTask?.cancel()
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
             errorMessage = text
         }
-        errorTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { errorMessage = nil }
-        }
     }
 }
 
-// MARK: - 6 位验证码输入框
+// MARK: - 登录诊断日志弹窗
+
+struct DiagnosticsSheet: View {
+    @ObservedObject var diagnostics = AuthDiagnostics.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(diagnostics.lines.isEmpty ? "暂无日志，请先点击「获取验证码」" : diagnostics.lines.joined(separator: "\n"))
+                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    .foregroundStyle(Theme.ink)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+            }
+            .background(Color(hex: 0xF6F7F9).ignoresSafeArea())
+            .navigationTitle("登录诊断日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { dismiss() }
+                        .font(.mg(14, .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("复制") {
+                        UIPasteboard.general.string = diagnostics.snapshot()
+                    }
+                    .font(.mg(14, .semibold))
+                    .foregroundStyle(Theme.accent)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
 
 private struct CodeInputField: View {
     @Binding var code: String

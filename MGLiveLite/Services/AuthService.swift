@@ -103,8 +103,10 @@ struct LiveAuthService: AuthService {
 
     func sendCode(to phone: String) async throws {
         guard MockAuthService.isValidPhone(phone) else { throw AuthError.invalidPhone }
+        AuthDiagnostics.shared.log("发码: 开始 phone=\(MockAuthService.mask(phone))")
         // ① 网易易盾图形验证（原版 MGSafetyAuth 同款 captchaId / 10s 超时）→ NECaptchaValidate
         let validate = try await YiDunCaptcha.shared.fetchValidate()
+        AuthDiagnostics.shared.log("发码: 易盾通过 validate 长度=\(validate.count) 前缀=\(validate.prefix(28))")
         // ② 加密手机号 + 调发码接口
         try await graphicVerification(phone: phone, validate: validate)
     }
@@ -127,6 +129,7 @@ struct LiveAuthService: AuthService {
         let sign = MGLoginCrypto.sign(path: "/app-mp/" + path, timestamp: timestamp, json: jsonString)
         let encodedForm = "data=" + LiveAPIClient.formEncode(jsonString)
         guard let url = URL(string: baseURL + path) else { throw AuthError.network }
+        AuthDiagnostics.shared.log("发码: POST \(path) 密文手机号长度=\(encryptedPhone.count) 请求体长度=\(encodedForm.count)")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -156,27 +159,31 @@ struct LiveAuthService: AuthService {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            AuthDiagnostics.shared.log("发码: 网络错误 \(error.localizedDescription)")
             throw AuthError.network
         }
+        let bodyText = String(decoding: data.prefix(400), as: UTF8.self)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            AuthDiagnostics.shared.log("发码: HTTP \(status) \(bodyText)")
             throw AuthError.sendCodeFailed
         }
+        AuthDiagnostics.shared.log("发码: HTTP \(http.statusCode) 响应 \(bodyText)")
         guard let raw = try? JSONSerialization.jsonObject(with: data),
               let object = raw as? [String: Any] else {
             throw AuthError.invalidResponse
         }
         if let err = object["err_resp"] as? [String: Any] {
+            let code = LiveAPIClient.text(err["code"]) ?? ""
             let message = (err["msg"] as? String) ?? (err["desc"] as? String) ?? "发送验证码失败，请稍后重试"
-            throw AuthError.server(message)
+            throw AuthError.server(code.isEmpty ? message : "\(message)（\(code)）")
         }
         if let dataObject = object["data"] as? [String: Any] {
             let send = LiveAPIClient.text(dataObject["send"]) ?? ""
             if send == "true" || send == "1" { return }
+            throw AuthError.server("发码接口未确认发送（send=\(send.isEmpty ? "空" : send)）")
         }
-        let code = LiveAPIClient.text(object["code"]) ?? ""
-        if code == "200" || code == "0" { return }
-        let message = (object["msg"] as? String) ?? (object["message"] as? String) ?? (object["err_msg"] as? String)
-        throw AuthError.server(message ?? "发送验证码失败，请稍后重试")
+        throw AuthError.server("发码响应异常：\(bodyText)")
     }
 
     func login(phone: String, code: String) async throws -> UserSession {
